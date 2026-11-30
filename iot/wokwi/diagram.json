@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "author": "EcoValle · IoT",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pot_ph", "top": -140, "left": -200, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pot_ec", "top": -140, "left": -90, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pot_turb", "top": -140, "left": 20, "attrs": {} },
+    { "type": "wokwi-slide-switch", "id": "sw_fallo", "top": 200, "left": -150, "attrs": {} },
+    { "type": "wokwi-slide-switch", "id": "sw_corte", "top": 200, "left": -60, "attrs": {} },
+    { "type": "wokwi-pushbutton", "id": "btn_rafaga", "top": 200, "left": 40, "attrs": { "color": "red" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "pot_ph:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "pot_ph:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "pot_ph:SIG", "esp:32", "green", [ "v0" ] ],
+
+    [ "pot_ec:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "pot_ec:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "pot_ec:SIG", "esp:33", "orange", [ "v0" ] ],
+
+    [ "pot_turb:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "pot_turb:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "pot_turb:SIG", "esp:34", "blue", [ "v0" ] ],
+
+    [ "sw_fallo:1", "esp:GND.1", "black", [ "v0" ] ],
+    [ "sw_fallo:2", "esp:25", "purple", [ "v0" ] ],
+    [ "sw_corte:1", "esp:GND.1", "black", [ "v0" ] ],
+    [ "sw_corte:2", "esp:26", "gray", [ "v0" ] ],
+    [ "btn_rafaga:1.l", "esp:GND.1", "black", [ "v0" ] ],
+    [ "btn_rafaga:2.l", "esp:27", "yellow", [ "v0" ] ]
+  ],
+  "dependencies": {}
+}
