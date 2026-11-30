@@ -1,0 +1,41 @@
+# Configuración personal y perfiles de agentes
+/.codex/
+/AGENTS.override.md
+.DS_Store
+.idea/
+.vscode/
+
+# Configuración privada y credenciales
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+secrets/
+secrets.h
+wokwi-private.toml
+
+# Python y analítica
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+analitica/artefactos/
+
+# Frontend y compilaciones del simulador
+node_modules/
+dist/
+build/
+.pio/
+*.log
+
+# Estado local de Supabase (las migraciones y semillas sí se conservan)
+supabase/.temp/
+supabase/.branches/
