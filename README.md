@@ -2,7 +2,7 @@
 
 **The Nameless · Hackathon de 24 horas · ODS 11, Ciudades y comunidades sostenibles**
 
-EcoValle propone una estación virtual para vigilar un canal de riego en México. El personal responsable puede revisar pH, conductividad y turbidez, consultar una alerta y decidir si conviene priorizar una inspección. La demostración usa exclusivamente mediciones simuladas en Wokwi.
+HidroAlerta propone una estación virtual para vigilar un canal de riego en México. El personal responsable puede revisar pH, conductividad y turbidez, consultar una alerta y decidir si conviene priorizar una inspección. La demostración usa exclusivamente mediciones simuladas en Wokwi.
 
 ## Cómo empezar
 
