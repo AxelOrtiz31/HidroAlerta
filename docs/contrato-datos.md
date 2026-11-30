@@ -1,6 +1,6 @@
 # Contrato de integración v1
 
-Base de todas las rutas: `/api/v1`. JSON con números finitos y fechas ISO 8601 en UTC. Fuente ficticia `canal-demo`, tipo canal de riego, ubicación “Valle de demostración, México”, característica “cauce superficial simulado”. Dispositivo virtual `esp32-01`. El servidor resuelve su fuente desde el registro. Las escrituras requieren `Authorization: Bearer <DEVICE_TOKEN>`. La demo expone consultas de datos sintéticos. Para el acceso institucional posterior se verificará el token de Firebase Auth en FastAPI.
+Base de todas las rutas: `/api/v1`. JSON con números finitos y fechas ISO 8601 en UTC. Fuente ficticia `canal-demo`, tipo canal de riego, ubicación “Valle de demostración, México”, característica “cauce superficial simulado”. Dispositivo virtual `esp32-01`. El servidor resuelve su fuente desde el registro. Las escrituras requieren `Authorization: Bearer <DEVICE_TOKEN>`. La demo expone consultas de datos sintéticos. Para el acceso institucional posterior se verificará el token de Supabase Auth en FastAPI.
 
 ## Enviar una muestra
 
@@ -39,7 +39,26 @@ Respuesta 200 con `{"resultado":"registrado"}`. Un fallo de sensor omite esa mue
 
 ## Persistencia y consulta
 
-Firestore almacena `fuentes/{fuente_id}`, `dispositivos/{dispositivo_id}` y las subcolecciones `lecturas/{lectura_id}` y `alertas/{lectura_id}` de cada dispositivo. Crear lectura y alerta en la misma transacción. Guardar tiempos como timestamps y serializarlos a UTC en la API. Conservar el último valor por mayor hora de captura. La prioridad es `alta` si hay exceso de umbral o `revision` si el único motivo es ML.
+Supabase aloja PostgreSQL. Las relaciones propuestas en el esquema `public` son las siguientes.
+
+| Tabla | Claves, valores y relación |
+|---|---|
+| `fuentes` | Clave primaria `fuente_id`. Nombre, ubicación, tipo y características del cuerpo de agua. |
+| `dispositivos` | Clave primaria `dispositivo_id` y clave foránea `fuente_id`. Conserva último diagnóstico y contacto. Una fuente puede tener varios dispositivos. |
+| `lecturas` | Clave primaria compuesta `(dispositivo_id, lectura_id)`. Referencias a dispositivo y fuente de captura, tiempos `timestamptz`, tres indicadores numéricos con las unidades fijas del contrato, lista de excesos, `clase_ml`, versiones del perfil y del modelo. |
+| `alertas` | La misma clave compuesta es primaria y foránea hacia `lecturas`. Cada muestra origina como máximo una alerta. Guardar indicadores, motivos, prioridad y estado. La API recupera captura y fuente al unir con la lectura. |
+
+FastAPI valida la muestra y ejecuta el modelo en Python. La predicción clasifica la medición recibida como `habitual` o `atipica`. PostgreSQL guarda ese resultado con su versión. En una sola transacción, insertar la lectura con su evaluación y, si procede, insertar la alerta con prioridad `alta` por exceso de umbral o `revision` si el único motivo es ML. Ante una colisión de clave, comparar los campos normalizados del mensaje original con los ya persistidos para responder 200 o 409. Un reintento conserva la predicción original aunque cambie el modelo. Responder 201 después del commit.
+
+Indexar lecturas por `(dispositivo_id, capturada_en)`. Seleccionar la última muestra según captura y ordenar el histórico por esa misma fecha. La llegada tardía de una lectura se refleja en su periodo original.
+
+### Actualización en tiempo real
+
+Publicar `public.lecturas` y `public.alertas` en `supabase_realtime`. Con la URL del proyecto y su clave publicable, el navegador escucha eventos `postgres_changes` de tipo `INSERT` para el dispositivo seleccionado. Cada aviso solicita actualizar la vista desde FastAPI. Agrupar avisos concurrentes de lectura y alerta. Al abrir el tablero y al restablecer la suscripción, recuperar la ventana completa por HTTP para incorporar los cambios ocurridos durante el corte. [Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes)
+
+Activar Row Level Security (RLS) en las tablas expuestas. Para esta demo conceder al rol `anon` solo `SELECT` de lecturas y alertas y restringir ambas políticas al dispositivo sintético `esp32-01`. La suscripción solo puede recibir las filas autorizadas. El backend usa una conexión privada con permisos de ingesta y consulta. El ESP32 únicamente posee su token de dispositivo. [Políticas de acceso por fila](https://supabase.com/docs/guides/database/postgres/row-level-security)
+
+### Consultas HTTP
 
 | GET | Respuesta JSON |
 |---|---|

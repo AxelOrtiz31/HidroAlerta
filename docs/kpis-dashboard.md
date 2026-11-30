@@ -1,6 +1,6 @@
 # Indicadores del tablero
 
-La fuente seleccionada y el periodo de 5 o 15 minutos aplican al histórico, porcentajes y alertas. Las tarjetas de última lectura y estado se consultan incluso si la ventana está vacía. Refrescar cada cinco segundos.
+La fuente seleccionada y el periodo de 5 o 15 minutos aplican al histórico, porcentajes y alertas. Las tarjetas de última lectura y estado se consultan incluso si la ventana está vacía. Actualizar al recibir un aviso de Realtime y usar el sondeo de cinco segundos para el estado y como respaldo.
 
 | Indicador | Cálculo y procedencia | Presentación y caso vacío |
 |---|---|---|

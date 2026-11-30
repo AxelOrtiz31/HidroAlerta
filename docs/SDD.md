@@ -17,8 +17,8 @@ Wokwi simula un circuito y ejecuta firmware de ESP32 en el navegador. Tres poten
 | Captura | El firmware convierte tres entradas en magnitudes, valida la captura y conserva muestras pendientes durante cortes breves. |
 | Ingesta | FastAPI identifica el dispositivo y valida el mensaje. Resuelve la fuente desde el registro del servidor. |
 | Análisis | Reglas inclusivas por indicador y un Isolation Forest multivariable generan motivos distintos que pueden coexistir. |
-| Persistencia | Cloud Firestore centraliza fuentes, dispositivos, lecturas y alertas. Una transacción evita duplicados y escrituras parciales. |
-| Consulta | El navegador consulta la API cada cinco segundos. Tarjetas y gráficas usan tiempos de captura, mientras el estado de conexión usa tiempos de recepción. |
+| Persistencia | PostgreSQL en Supabase relaciona fuentes, dispositivos, lecturas y alertas mediante claves foráneas. Cada lectura conserva la predicción de anomalía y la versión del modelo. Una transacción evita duplicados y escrituras parciales. |
+| Consulta | Supabase Realtime avisa al tablero de las inserciones de lecturas y alertas. El navegador consulta FastAPI al recibir el aviso y mantiene la actualización periódica del estado y el respaldo por sondeo. Tarjetas y gráficas usan tiempos de captura, mientras el estado de conexión usa tiempos de recepción. |
 
 ## Alcance posterior
 
