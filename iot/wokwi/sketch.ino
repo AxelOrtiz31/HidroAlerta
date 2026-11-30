@@ -1,186 +1,394 @@
-// EcoValle · Estación virtual esp32-01 (SIMULADA en Wokwi). Valores y umbrales son de demostración.
-// Contrato: ../../docs/contrato-datos.md   Tareas: ../tasks.md
+// =====================================================================
+//  HidroAlerta · Estación virtual Wokwi (ESP32)
+//  RF-15 captura · RF-16 validación · RF-17 transmisión
+//  RF-18 identidad · RF-19 estado · RF-20 cola temporal de 60 muestras
+//
+//  Entradas:
+//    GPIO 32 -> potenciómetro pH            (0–4095 -> 0–14)
+//    GPIO 33 -> potenciómetro conductividad (0–4095 -> 0–2000 µS/cm)
+//    GPIO 34 -> potenciómetro turbidez      (0–4095 -> 0–100 NTU)
+//    GPIO 27 -> interruptor "fallo conductividad" (a la derecha = fallo)
+//    GPIO 26 -> interruptor "corte de red"        (a la derecha = sin red)
+//  Salidas:
+//    GPIO 2  -> LED verde (último envío correcto)
+//    GPIO 4  -> LED rojo  (fallo, sin red o error de envío)
+//
+//  Comandos por el monitor serie: h (ayuda), e (estado), l (llenar cola con 61)
+//  Todas las mediciones son SIMULADAS.
+// =====================================================================
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <time.h>
-#include "medicion.h"
-#include "cola.h"
-#include "secrets.h"   // copiar de secrets.h.example; no se versiona
+#include "configuracion.h"
+#include "certificados.h"
 
-// ---- Pines ----
-const int PIN_PH = 32, PIN_EC = 33, PIN_TURB = 34;      // ADC1
-const int PIN_FALLO = 25;   // interruptor: a tierra = fallo simulado de conductividad
-const int PIN_CORTE = 26;   // interruptor: a tierra = corte simulado de red
-const int PIN_RAFAGA = 27;  // botón de prueba (RF-20): encola 61 muestras de golpe
+// ---------------- Pines ----------------
+const int PIN_PH        = 32;
+const int PIN_COND      = 33;
+const int PIN_TURB      = 34;
+const int PIN_FALLO     = 27;
+const int PIN_CORTE     = 26;
+const int PIN_LED_OK    = 2;
+const int PIN_LED_FALLO = 4;
 
-// ---- Identidad y tiempos ----
-const char *DISPOSITIVO_ID = "esp32-01";
-const unsigned long INTERVALO_MS = 5000;   // captura y estado cada 5 s
+// ---------------- Tiempos ----------------
+const unsigned long PERIODO_MS     = 5000;   // una captura y un estado cada 5 s
+const uint16_t      HTTP_TIMEOUT_MS = 6000;
 
-ColaMuestras cola;
-WiFiClientSecure clienteTls;
-char prefijoId[16];
-uint32_t secuencia = 0;
-unsigned long ultimaCaptura = 0, ultimoEstado = 0;
-bool primeraCaptura = true, primerEstado = true;
-bool botonAnterior = false;
-char estadoActual[12] = "activo";
-char detalleActual[64] = "";
+// ---------------- Cola FIFO ----------------
+const int CAPACIDAD_COLA = 60;
 
-// ---- Utilidades ----
-bool activo(int pin) { return digitalRead(pin) == LOW; }
+struct Muestra {
+  char  lectura_id[32];
+  char  capturada_en[24];   // "2026-11-30T18:00:00Z"
+  float ph;
+  float conductividad;
+  float turbidez;
+};
 
-int leerAdc(int pin) {            // promedio de 8 lecturas contra ruido
-  long s = 0;
-  for (int i = 0; i < 8; i++) s += analogRead(pin);
-  return (int)(s / 8);
+Muestra cola[CAPACIDAD_COLA];
+int cabeza   = 0;   // índice de la muestra más antigua
+int cantidad = 0;   // muestras pendientes
+
+// ---------------- Contadores ----------------
+unsigned long secuencia       = 0;
+unsigned long perdidas        = 0;   // descartadas por cola llena
+unsigned long rechazadas      = 0;   // 401/404/409/422
+unsigned long enviadas        = 0;   // 200/201
+char          arranque[5];           // valor aleatorio por arranque, p. ej. "a7f3"
+
+// ---------------- Estado de ejecución ----------------
+unsigned long proximoCiclo = 0;
+bool drenando              = false;  // hay que seguir vaciando la cola
+bool falloActivoAnterior   = false;
+bool corteActivoAnterior   = false;
+
+WiFiClientSecure clienteSeguro;
+WiFiClient       clientePlano;
+bool urlEsHttps = false;
+
+// =====================================================================
+//  Utilidades
+// =====================================================================
+bool falloActivo() { return digitalRead(PIN_FALLO) == LOW; }
+bool corteActivo() { return digitalRead(PIN_CORTE) == LOW; }
+
+int leerADC(int pin) {
+  long suma = 0;
+  for (int i = 0; i < 8; i++) suma += analogRead(pin);
+  return (int)(suma / 8);
 }
 
-bool horaUtc(char *salida, size_t n) {
-  time_t t = time(nullptr);
-  if (t < 1700000000) return false;   // reloj sin sincronizar
-  struct tm tm;
-  gmtime_r(&t, &tm);
-  strftime(salida, n, "%Y-%m-%dT%H:%M:%SZ", &tm);
+float escalar(int crudo, float maximo) {
+  if (crudo < 0) crudo = 0;
+  if (crudo > 4095) crudo = 4095;
+  return (crudo * maximo) / 4095.0f;
+}
+
+float redondear(float v, int decimales) {
+  float f = 1;
+  for (int i = 0; i < decimales; i++) f *= 10;
+  return roundf(v * f) / f;
+}
+
+bool horaUTC(char *destino, size_t largo, time_t t) {
+  if (t < 1700000000) return false;            // reloj aún sin sincronizar
+  struct tm tmUTC;
+  gmtime_r(&t, &tmUTC);
+  strftime(destino, largo, "%Y-%m-%dT%H:%M:%SZ", &tmUTC);
   return true;
 }
 
-void conectarWifi() {
-  WiFi.begin("Wokwi-GUEST", "", 6);
-  Serial.print("WiFi");
-  while (WiFi.status() != WL_CONNECTED) { delay(250); Serial.print("."); }
-  Serial.println(" conectado");
+void leds(bool ok, bool problema) {
+  digitalWrite(PIN_LED_OK, ok ? HIGH : LOW);
+  digitalWrite(PIN_LED_FALLO, problema ? HIGH : LOW);
+}
+
+// =====================================================================
+//  Red, reloj y HTTP
+// =====================================================================
+bool redDisponible() {
+  if (corteActivo()) return false;             // corte simulado con el interruptor
+  if (WiFi.status() == WL_CONNECTED) return true;
+  Serial.println("[red] WiFi desconectado, reintentando...");
+  WiFi.reconnect();
+  return false;
+}
+
+void conectarWiFi() {
+  Serial.print("[red] Conectando a " WIFI_SSID);
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD, 6);     // canal 6 acelera Wokwi-GUEST
+  unsigned long inicio = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - inicio < 20000) {
+    delay(250);
+    Serial.print(".");
+  }
+  Serial.println(WiFi.status() == WL_CONNECTED ? " conectado" : " sin conexión (se reintentará)");
 }
 
 void sincronizarReloj() {
-  configTime(0, 0, "pool.ntp.org", "time.google.com");
-  char h[24];
-  Serial.print("Reloj");
-  while (!horaUtc(h, sizeof h)) { delay(300); Serial.print("."); }
-  Serial.printf(" UTC %s\n", h);
+  configTime(0, 0, "pool.ntp.org", "time.google.com");   // UTC
+  Serial.print("[reloj] Sincronizando UTC");
+  unsigned long inicio = millis();
+  while (time(nullptr) < 1700000000) {
+    delay(300);
+    Serial.print(".");
+    if (millis() - inicio > 30000) {
+      Serial.println(" sin respuesta, reintento");
+      configTime(0, 0, "pool.ntp.org", "time.google.com");
+      inicio = millis();
+    }
+  }
+  char ahora[24];
+  horaUTC(ahora, sizeof(ahora), time(nullptr));
+  Serial.printf(" listo: %s\n", ahora);
 }
 
-// Devuelve el código HTTP, o un valor negativo si no hubo respuesta.
-int enviar(const char *ruta, const char *json) {
-  if (activo(PIN_CORTE)) return -100;              // corte simulado
-  if (WiFi.status() != WL_CONNECTED) return -101;
+// Devuelve el código HTTP (o un número negativo si no hubo respuesta)
+int postJSON(const char *ruta, const String &cuerpo, String &respuesta) {
+  String url = String(BACKEND_URL) + ruta;
   HTTPClient http;
-  String url = String("https://") + BACKEND_HOST + ":" + BACKEND_PUERTO + "/api/v1" + ruta;
-  if (!http.begin(clienteTls, url)) return -102;
-  http.setTimeout(4000);
+  bool ok = urlEsHttps ? http.begin(clienteSeguro, url) : http.begin(clientePlano, url);
+  if (!ok) return -100;
+  http.setConnectTimeout(HTTP_TIMEOUT_MS);
+  http.setTimeout(HTTP_TIMEOUT_MS);
   http.addHeader("Content-Type", "application/json");
   http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
-  int codigo = http.POST((uint8_t *)json, strlen(json));
+  int codigo = http.POST(cuerpo);
+  respuesta = codigo > 0 ? http.getString() : http.errorToString(codigo);
   http.end();
   return codigo;
 }
 
-void enviarEstado() {
-  char json[200];
-  if (detalleActual[0])
-    snprintf(json, sizeof json, "{\"dispositivo_id\":\"%s\",\"estado\":\"%s\",\"detalle\":\"%s\"}",
-             DISPOSITIVO_ID, estadoActual, detalleActual);
-  else
-    snprintf(json, sizeof json, "{\"dispositivo_id\":\"%s\",\"estado\":\"%s\",\"detalle\":null}",
-             DISPOSITIVO_ID, estadoActual);
-  int c = enviar("/estado", json);
-  Serial.printf("[estado] %s%s%s -> HTTP %d\n", estadoActual, detalleActual[0] ? ": " : "", detalleActual, c);
+// =====================================================================
+//  Cola FIFO (RF-20)
+// =====================================================================
+void encolar(const Muestra &m) {
+  if (cantidad == CAPACIDAD_COLA) {
+    Serial.printf("[cola] LLENA: se descarta la más antigua %s\n", cola[cabeza].lectura_id);
+    cabeza = (cabeza + 1) % CAPACIDAD_COLA;
+    cantidad--;
+    perdidas++;
+  }
+  cola[(cabeza + cantidad) % CAPACIDAD_COLA] = m;
+  cantidad++;
 }
 
-void armarMuestra(Muestra &m, int adcPh, int adcEc, int adcTurb) {
+void retirarFrente() {
+  if (cantidad == 0) return;
+  cabeza = (cabeza + 1) % CAPACIDAD_COLA;
+  cantidad--;
+}
+
+// =====================================================================
+//  Captura (RF-15, RF-16)
+// =====================================================================
+void crearMuestra(Muestra &m, time_t t, float ph, float ce, float tu) {
   secuencia++;
-  snprintf(m.lectura_id, sizeof m.lectura_id, "%s-%04lu", prefijoId, (unsigned long)secuencia);
-  if (!horaUtc(m.capturada_en, sizeof m.capturada_en)) strcpy(m.capturada_en, "1970-01-01T00:00:00Z");
-  m.ph = adcAPh(adcPh);
-  m.conductividad_us_cm = adcAEc(adcEc);
-  m.turbidez_ntu = adcATurb(adcTurb);
+  snprintf(m.lectura_id, sizeof(m.lectura_id), "arranque-%s-%04lu", arranque, secuencia);
+  horaUTC(m.capturada_en, sizeof(m.capturada_en), t);
+  m.ph            = redondear(ph, 2);
+  m.conductividad = redondear(ce, 1);
+  m.turbidez      = redondear(tu, 1);
 }
 
-void capturar() {
-  if (activo(PIN_FALLO)) {   // RF-16: fallo de sensor omite la muestra completa
-    strcpy(estadoActual, "fallo");
-    strcpy(detalleActual, "conductividad: lectura inválida");
-    Serial.println("[captura] omitida: fallo de conductividad");
+// Devuelve true si se capturó una muestra válida
+bool capturar() {
+  if (falloActivo()) {
+    Serial.println("[captura] FALLO conductividad: lectura inválida, se omite la muestra");
+    return false;
+  }
+  float ph = escalar(leerADC(PIN_PH), 14.0f);
+  float ce = escalar(leerADC(PIN_COND), 2000.0f);
+  float tu = escalar(leerADC(PIN_TURB), 100.0f);
+
+  // Validación local: números finitos y dentro del rango físico del contrato
+  if (isnan(ph) || isnan(ce) || isnan(tu) || ph < 0 || ph > 14 || ce < 0 || tu < 0) {
+    Serial.println("[captura] lectura fuera de rango físico, se omite");
+    return false;
+  }
+
+  Muestra m;
+  crearMuestra(m, time(nullptr), ph, ce, tu);
+  encolar(m);
+  Serial.printf("[captura] %s %s  pH=%.2f  CE=%.1f uS/cm  Turb=%.1f NTU  (cola %d/%d)\n",
+                m.lectura_id, m.capturada_en, m.ph, m.conductividad, m.turbidez,
+                cantidad, CAPACIDAD_COLA);
+  return true;
+}
+
+// =====================================================================
+//  Envíos (RF-17, RF-19)
+// =====================================================================
+bool enviarEstado() {
+  String cuerpo = String("{\"dispositivo_id\":\"") + DISPOSITIVO_ID + "\",";
+  if (falloActivo()) cuerpo += "\"estado\":\"fallo\",\"detalle\":\"conductividad: lectura inválida\"}";
+  else               cuerpo += "\"estado\":\"activo\",\"detalle\":null}";
+
+  String resp;
+  int codigo = postJSON("/estado", cuerpo, resp);
+  if (codigo == 200) return true;
+  Serial.printf("[estado] sin registrar (HTTP %d) %s\n", codigo, resp.c_str());
+  return false;
+}
+
+// Envía la muestra más antigua. Devuelve true si hay que seguir drenando.
+bool enviarSiguiente() {
+  if (cantidad == 0) return false;
+  const Muestra &m = cola[cabeza];
+
+  char cuerpo[256];
+  snprintf(cuerpo, sizeof(cuerpo),
+           "{\"dispositivo_id\":\"%s\",\"lectura_id\":\"%s\",\"capturada_en\":\"%s\","
+           "\"ph\":%.2f,\"conductividad_us_cm\":%.1f,\"turbidez_ntu\":%.1f}",
+           DISPOSITIVO_ID, m.lectura_id, m.capturada_en, m.ph, m.conductividad, m.turbidez);
+
+  String resp;
+  int codigo = postJSON("/lecturas", String(cuerpo), resp);
+
+  if (codigo == 200 || codigo == 201) {
+    enviadas++;
+    Serial.printf("[envío] %s -> HTTP %d %s (quedan %d)\n", m.lectura_id, codigo, resp.c_str(), cantidad - 1);
+    retirarFrente();
+    leds(true, falloActivo());
+    return cantidad > 0;
+  }
+  if (codigo == 400 || codigo == 401 || codigo == 404 || codigo == 409 || codigo == 422) {
+    rechazadas++;
+    Serial.printf("[envío] RECHAZADA %s -> HTTP %d %s (se retira)\n", m.lectura_id, codigo, resp.c_str());
+    if (codigo == 401) Serial.println("        Revisa DEVICE_TOKEN en configuracion.h");
+    if (codigo == 404) Serial.println("        Revisa DISPOSITIVO_ID y BACKEND_URL en configuracion.h");
+    retirarFrente();
+    leds(false, true);
+    return cantidad > 0;
+  }
+  // Fallo temporal (sin respuesta, 5xx, 408, 429): se conserva con la misma identidad y hora
+  Serial.printf("[envío] fallo temporal %s -> %d %s (se conserva, cola %d/%d)\n",
+                m.lectura_id, codigo, resp.c_str(), cantidad, CAPACIDAD_COLA);
+  leds(false, true);
+  return false;
+}
+
+// =====================================================================
+//  Ciclo de 5 segundos
+// =====================================================================
+void ciclo() {
+  bool capturada = capturar();
+
+  if (!redDisponible()) {
+    Serial.printf("[red] sin conexión: %d muestras pendientes, %lu perdidas\n", cantidad, perdidas);
+    leds(false, true);
+    drenando = false;
     return;
   }
-  strcpy(estadoActual, "activo");
-  detalleActual[0] = 0;
-  Muestra m;
-  armarMuestra(m, leerAdc(PIN_PH), leerAdc(PIN_EC), leerAdc(PIN_TURB));
-  int antes = cola.perdidas();
-  cola.agregar(m);
-  Serial.printf("[captura] %s %s ph=%.1f ec=%.0f turb=%.1f | cola=%d perdidas=%lu%s\n",
-                m.lectura_id, m.capturada_en, m.ph, m.conductividad_us_cm, m.turbidez_ntu,
-                cola.tamano(), (unsigned long)cola.perdidas(),
-                cola.perdidas() > (uint32_t)antes ? " (descartada la más antigua)" : "");
+  // Primero el estado actual; después se drena la cola
+  bool estadoOk = enviarEstado();
+  if (!estadoOk) { leds(false, true); drenando = false; return; }
+  if (!capturada) leds(false, true);
+  drenando = cantidad > 0;
 }
 
-// Prueba RF-20: 61 muestras de golpe con valores fijos; deben sobrevivir las últimas 60.
-void rafagaPrueba() {
-  Serial.println("[prueba] encolando 61 muestras");
-  for (int i = 0; i < 61; i++) {
+// =====================================================================
+//  Comandos del monitor serie
+// =====================================================================
+void imprimirAyuda() {
+  Serial.println("Comandos: h=ayuda  e=estado  l=llenar cola con 61 muestras de prueba (RF-20)");
+}
+
+void imprimirEstado() {
+  Serial.printf("[info] id=%s arranque=%s secuencia=%lu cola=%d/%d enviadas=%lu rechazadas=%lu perdidas=%lu fallo=%s corte=%s wifi=%s\n",
+                DISPOSITIVO_ID, arranque, secuencia, cantidad, CAPACIDAD_COLA, enviadas, rechazadas, perdidas,
+                falloActivo() ? "SI" : "no", corteActivo() ? "SI" : "no",
+                WiFi.status() == WL_CONNECTED ? "ok" : "no");
+}
+
+// Simula 61 capturas pendientes espaciadas 5 s (terminan en la hora actual)
+void llenarCola() {
+  time_t ahora = time(nullptr);
+  float ph = escalar(leerADC(PIN_PH), 14.0f);
+  float ce = escalar(leerADC(PIN_COND), 2000.0f);
+  float tu = escalar(leerADC(PIN_TURB), 100.0f);
+  unsigned long perdidasAntes = perdidas;
+  for (int i = 60; i >= 0; i--) {
     Muestra m;
-    armarMuestra(m, leerAdc(PIN_PH), leerAdc(PIN_EC), leerAdc(PIN_TURB));
-    cola.agregar(m);
+    crearMuestra(m, ahora - (time_t)i * 5, ph, ce, tu);
+    encolar(m);
   }
-  Serial.printf("[prueba] cola=%d (esperado 60) perdidas=%lu (esperado 1 si la cola estaba vacía)\n",
-                cola.tamano(), (unsigned long)cola.perdidas());
+  Serial.printf("[prueba] 61 muestras agregadas. Cola %d/%d, perdidas nuevas=%lu, más antigua=%s\n",
+                cantidad, CAPACIDAD_COLA, perdidas - perdidasAntes, cola[cabeza].lectura_id);
 }
 
-// Reenvía como máximo una muestra por vuelta para no frenar captura ni estado.
-void drenar() {
-  if (cola.vacia()) return;
-  const Muestra &m = cola.frente();
-  char json[256];
-  snprintf(json, sizeof json,
-           "{\"dispositivo_id\":\"%s\",\"lectura_id\":\"%s\",\"capturada_en\":\"%s\","
-           "\"ph\":%.1f,\"conductividad_us_cm\":%.0f,\"turbidez_ntu\":%.1f}",
-           DISPOSITIVO_ID, m.lectura_id, m.capturada_en, m.ph, m.conductividad_us_cm, m.turbidez_ntu);
-  int c = enviar("/lecturas", json);
-  if (c == 200 || c == 201) {
-    Serial.printf("[envio] %s -> HTTP %d (%s) | cola=%d\n", m.lectura_id, c,
-                  c == 201 ? "creada" : "duplicada", cola.tamano() - 1);
-    cola.retirar();
-  } else if (c == 401 || c == 404 || c == 409 || c == 422) {   // error permanente
-    Serial.printf("[rechazo] %s -> HTTP %d, se retira\n", m.lectura_id, c);
-    cola.retirar();
-  } else {                                                     // temporal: se conserva
-    Serial.printf("[envio] %s -> %d, se reintentará con la misma identidad y hora | cola=%d\n",
-                  m.lectura_id, c, cola.tamano());
+void leerSerial() {
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == 'h' || c == 'H') imprimirAyuda();
+    else if (c == 'e' || c == 'E') imprimirEstado();
+    else if (c == 'l' || c == 'L') llenarCola();
   }
 }
 
+void revisarInterruptores() {
+  bool f = falloActivo(), c = corteActivo();
+  if (f != falloActivoAnterior) {
+    Serial.println(f ? "[interruptor] FALLO de conductividad ACTIVADO" : "[interruptor] fallo de conductividad liberado: recuperación");
+    falloActivoAnterior = f;
+  }
+  if (c != corteActivoAnterior) {
+    Serial.println(c ? "[interruptor] CORTE de red simulado ACTIVADO" : "[interruptor] red restablecida: se envía la cola");
+    corteActivoAnterior = c;
+  }
+}
+
+// =====================================================================
+//  setup / loop
+// =====================================================================
 void setup() {
   Serial.begin(115200);
+  delay(200);
   pinMode(PIN_FALLO, INPUT_PULLUP);
   pinMode(PIN_CORTE, INPUT_PULLUP);
-  pinMode(PIN_RAFAGA, INPUT_PULLUP);
+  pinMode(PIN_LED_OK, OUTPUT);
+  pinMode(PIN_LED_FALLO, OUTPUT);
   analogReadResolution(12);
-  snprintf(prefijoId, sizeof prefijoId, "arranque-%04x", (unsigned)(esp_random() & 0xFFFF));
-  Serial.printf("Estación virtual SIMULADA %s | id de arranque %s\n", DISPOSITIVO_ID, prefijoId);
-  conectarWifi();
-  sincronizarReloj();               // antes de iniciar capturas
-  clienteTls.setCACert(RAIZ_CA);    // validación del servidor
+  leds(false, false);
+
+  snprintf(arranque, sizeof(arranque), "%04lx", (unsigned long)(esp_random() & 0xFFFF));
+  Serial.println();
+  Serial.println("=== HidroAlerta · estación virtual " DISPOSITIVO_ID " (datos simulados) ===");
+  Serial.printf("Arranque: %s  Backend: %s\n", arranque, BACKEND_URL);
+
+  urlEsHttps = String(BACKEND_URL).startsWith("https://");
+  if (urlEsHttps) {
+#if VALIDAR_TLS
+    clienteSeguro.setCACert(CERTIFICADOS_RAIZ);
+#else
+    clienteSeguro.setInsecure();
+    Serial.println("[tls] AVISO: validación de certificado DESACTIVADA");
+#endif
+  }
+
+  conectarWiFi();
+  sincronizarReloj();                    // el contrato exige reloj antes de capturar
+  falloActivoAnterior = falloActivo();
+  corteActivoAnterior = corteActivo();
+  imprimirAyuda();
+  proximoCiclo = millis();
 }
 
 void loop() {
+  leerSerial();
+  revisarInterruptores();
+
   unsigned long ahora = millis();
-
-  bool boton = activo(PIN_RAFAGA);
-  if (boton && !botonAnterior) rafagaPrueba();
-  botonAnterior = boton;
-
-  if (primeraCaptura || ahora - ultimaCaptura >= INTERVALO_MS) {
-    primeraCaptura = false;
-    ultimaCaptura = ahora;
-    capturar();
+  if ((long)(ahora - proximoCiclo) >= 0) {
+    proximoCiclo += PERIODO_MS;
+    if ((long)(ahora - proximoCiclo) >= 0) proximoCiclo = ahora + PERIODO_MS;  // se atrasó: realinear
+    ciclo();
+  } else if (drenando) {
+    // Vacía la cola una muestra a la vez, sin bloquear la siguiente captura
+    drenando = !corteActivo() && enviarSiguiente();
   }
-  if (primerEstado || ahora - ultimoEstado >= INTERVALO_MS) {   // estado actual antes de drenar
-    primerEstado = false;
-    ultimoEstado = ahora;
-    enviarEstado();
-  }
-  drenar();
-  delay(50);
+  delay(10);
 }
