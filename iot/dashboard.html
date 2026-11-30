@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monitoreo de calidad y nivel del agua</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#1c2430;--mut:#6b7684;--ok:#1b8a3a;--bad:#c62828;--idle:#757575;--line:#d9dee4;--azul:#1976d2}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10151b;--card:#1a222b;--tx:#e8edf2;--mut:#93a0ae;--ok:#2e9e4f;--bad:#d84343;--idle:#5f6b78;--line:#2c3743;--azul:#4da3ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,Segoe UI,Arial,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:16px}
+h1{font-size:1.2rem;margin:0 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.chip{font-size:.78rem;padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--mut)}
+.chip.ok{color:var(--ok);border-color:var(--ok)}.chip.bad{color:var(--bad);border-color:var(--bad)}
+#banner{padding:14px 16px;border-radius:10px;color:#fff;font-weight:700;font-size:1.05rem;background:var(--idle)}
+#banner.ok{background:var(--ok)}#banner.bad{background:var(--bad)}#banner.pausa{background:var(--idle)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:14px 0}
+.card{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:12px}
+.card.bad{border-color:var(--bad)}
+.card h3{margin:0;font-size:.85rem;color:var(--mut);font-weight:600}
+.val{font-size:2rem;font-weight:700;color:var(--ok)}
+.card.bad .val{color:var(--bad)}
+.unit,.rng{font-size:.75rem;color:var(--mut)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.panel h2{font-size:.9rem;margin:0 0 8px;color:var(--mut)}
+.graficas{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px}
+.graficas .panel{margin:0;padding:4px}
+.graf{height:250px}
+.graficas .ancha{grid-column:1/-1}
+#g-escala{height:215px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:8px}
+.fila2{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.fila2 label{display:flex;flex-direction:column;font-size:.8rem;color:var(--mut);gap:3px}
+.sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:6px}
+.sliders[hidden]{display:none}
+.sliders input{width:100%}
+select,button,input[type=number],a.btn{font:inherit;padding:7px 10px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--tx);text-decoration:none}
+button,a.btn{cursor:pointer}button:hover,a.btn:hover{border-color:var(--azul)}
+#estado{margin-top:4px;font-size:.85rem;color:var(--mut)}#estado.bad{color:var(--bad)}
+.tabla{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr.bad td{color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Monitoreo de calidad y nivel del agua</h1>
+  <div class="chips">
+    <span class="chip" id="chipSrv">Servidor Python: conectando...</span>
+    <span class="chip" id="chipFuente">Fuente: --</span>
+  </div>
+  <div id="banner">Esperando datos...</div>
+  <div class="grid" id="tarjetas"></div>
+
+  <div class="graficas" id="graficas">
+    <div class="panel ancha"><div class="graf" id="g-escala"></div></div>
+    <div class="panel"><div class="graf" id="g-nivel"></div></div>
+    <div class="panel"><div class="graf" id="g-ph"></div></div>
+    <div class="panel"><div class="graf" id="g-ec"></div></div>
+    <div class="panel"><div class="graf" id="g-turb"></div></div>
+    <div class="panel"><div class="graf" id="g-dist"></div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Controles</h2>
+    <div class="ctrl">
+      <label>Fuente de datos
+        <select id="fuente"><option value="simulador">Simulador (Python)</option><option value="mqtt">MQTT (Wokwi)</option><option value="wokwi_http">HTTP · contrato HidroAlerta</option></select>
+      </label>
+      <button id="btnPausa">⏸ Pausar</button>
+      <label>Intervalo
+        <select id="intervalo"><option value="1000">1 s</option><option value="2000">2 s</option><option value="5000">5 s</option></select>
+      </label>
+      <label><input type="checkbox" id="sonido"> Sonido de alerta</label>
+      <a class="btn" id="btnCsv" href="/api/csv" download="monitoreo_agua.csv">Exportar CSV</a>
+      <button id="btnLimpiar">Limpiar historial</button>
+    </div>
+    <div class="ctrl" id="ctrlSim">
+      <b>Simulador:</b>
+      <label><input type="checkbox" id="aleatorio"> Eventos aleatorios</label>
+      <button data-ev="descarga">Descarga tóxica</button>
+      <button data-ev="crecida">Crecida</button>
+      <button data-ev="normal">Normalizar</button>
+      <label><input type="checkbox" id="manual"> Modo manual (como los potenciómetros)</label>
+    </div>
+    <div class="sliders" id="sliders" hidden></div>
+    <div id="estado"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Umbrales de alerta (los aplica Python)</h2>
+    <div class="fila2" id="umbrales"></div>
+  </div>
+
+  <div class="panel tabla">
+    <table>
+      <thead><tr><th>Hora</th><th>pH</th><th>EC (µS/cm)</th><th>Turb (NTU)</th><th>Dist (cm)</th><th>Estado</th></tr></thead>
+      <tbody id="historial"></tbody>
+    </table>
+  </div>
+</main>
+
+<script>
+/* La página NO decide las alertas: solo muestra lo que calcula servidor.py (modelo.py),
+   dibuja las gráficas con Plotly y le manda las órdenes de los controles. */
+
+/* ================= MODELO (copia de lo que manda Python) ================= */
+const SENS = [
+  {k:'ph',   t:'pH',                u:'',      d:[0,14],   f:1, st:.1},
+  {k:'ec',   t:'Conductividad',     u:'µS/cm', d:[0,2000], f:0, st:10},
+  {k:'turb', t:'Turbidez',          u:'NTU',   d:[0,100],  f:1, st:1},
+  {k:'dist', t:'Distancia al agua', u:'cm',    d:[0,200],  f:0, st:1}
+];
+const MAXH = 60;   // puntos que muestran las gráficas
+const UMB = [   // [sensor, posición en el par (null = valor único), etiqueta, paso]
+  ['ph',0,'pH mínimo',.1], ['ph',1,'pH máximo',.1], ['ec',1,'Conductividad máx (µS/cm)',10],
+  ['turb',1,'Turbidez máx (NTU)',1], ['dist',null,'Distancia mínima al agua (cm)',1]
+];
+const Modelo = {
+  umbrales:{ph:[6.5,8.5], ec:[0,800], turb:[0,50], dist_min:20}, altura:200,
+  historial:[], ultima:null
+};
+
+/* ================= VISTA ================= */
+const $ = id => document.getElementById(id);
+const hayPlotly = typeof Plotly !== 'undefined';
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const PLOT_CFG = {displayModeBar:false, responsive:true};
+const FONDO_TRANSPARENTE = {paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)'};   // se ve el fondo de la tarjeta
+const IDS_GRAF = ['g-escala', 'g-nivel', ...SENS.map(s => 'g-' + s.k)];
+
+// Colores de la escala de pH (0 a 14): de rojo (ácido) a morado (alcalino)
+const PH_COLORES = ['#f0232f','#e8662c','#fbb41b','#fbe31f','#c3d630','#92c93c','#52b848','#33aa57',
+                    '#1db37a','#14bcc0','#3a9bd5','#3566b3','#4a53a3','#6a449e','#4a2e86'];
+const mezcla = (a, b, t) => {
+  const f = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const [r1, g1, b1] = f(a), [r2, g2, b2] = f(b);
+  return `rgb(${Math.round(r1 + (r2 - r1) * t)},${Math.round(g1 + (g2 - g1) * t)},${Math.round(b1 + (b2 - b1) * t)})`;
+};
+const colorPh = v => { const i = Math.min(13, Math.floor(v)); return mezcla(PH_COLORES[i], PH_COLORES[i + 1], v - i); };
+
+const Vista = {
+  ac:null,
+  init(){
+    $('tarjetas').innerHTML = SENS.map(s => `
+      <div class="card" id="c-${s.k}"><h3>${s.t}</h3>
+        <div class="val">--</div><div class="unit">${s.u || '&nbsp;'}</div>
+        <div class="rng"></div></div>`).join('');
+    $('sliders').innerHTML = SENS.map(s => `
+      <label>${s.t}: <b id="sv-${s.k}">--</b> ${s.u}
+        <input type="range" id="sl-${s.k}" min="${s.d[0]}" max="${s.d[1]}" step="${s.st}"></label>`).join('');
+    $('umbrales').innerHTML = UMB.map(([k,i,t,st]) => `
+      <label>${t}<input type="number" step="${st}" data-k="${k}" data-i="${i}"></label>`).join('');
+    if (!hayPlotly)
+      $('graficas').innerHTML = '<div class="panel" style="grid-column:1/-1">No se pudo cargar Plotly (revisa tu conexión a internet y recarga la página). Los valores, las alertas y la tabla siguen funcionando.</div>';
+  },
+  valorUmbral(k,i){ return k === 'dist' ? Modelo.umbrales.dist_min : Modelo.umbrales[k][i]; },
+  umbrales(){
+    document.querySelectorAll('#umbrales input').forEach(inp => {
+      if (document.activeElement !== inp) inp.value = this.valorUmbral(inp.dataset.k, inp.dataset.i === 'null' ? null : +inp.dataset.i);
+    });
+    const u = Modelo.umbrales, txt = {
+      ph:`Normal: ${u.ph[0]} a ${u.ph[1]}`, ec:`Normal: hasta ${u.ec[1]}`,
+      turb:`Normal: hasta ${u.turb[1]}`, dist:`Alerta: menos de ${u.dist_min} cm`};
+    SENS.forEach(s => $('c-' + s.k).querySelector('.rng').textContent = txt[s.k]);
+  },
+  estado(txt, err){ const e = $('estado'); e.textContent = txt; e.className = err ? 'bad' : ''; },
+  chip(id, txt, clase){ const c = $(id); c.textContent = txt; c.className = 'chip ' + (clase || ''); },
+  limpiar(){
+    $('historial').innerHTML = '';
+    $('banner').textContent = 'Esperando datos...'; $('banner').className = '';
+    SENS.forEach(s => { const c = $('c-' + s.k); c.classList.remove('bad'); c.querySelector('.val').textContent = '--'; });
+    if (hayPlotly) IDS_GRAF.forEach(id => Plotly.purge(id));
+  },
+  beep(){
+    if (!this.ac) return;
+    const o = this.ac.createOscillator(), g = this.ac.createGain();
+    o.frequency.value = 880; g.gain.value = .15;
+    o.connect(g); g.connect(this.ac.destination); o.start(); o.stop(this.ac.currentTime + .35);
+  },
+  /* ---------- Gráficas (Plotly) ---------- */
+  graficas(){
+    if (!hayPlotly || !Modelo.ultima) return;
+    const c = {tx:css('--tx'), linea:css('--line'), azul:css('--azul'), ok:css('--ok'), mal:css('--bad')};   // colores del tema actual
+    SENS.forEach(s => this.graficaSerie(s, c));
+    this.graficaNivel(Modelo.ultima, c);
+    this.graficaEscala(Modelo.ultima, c);
+  },
+
+  /* Serie de tiempo de un sensor: línea, puntos rojos en las alertas y un fondo (franja normal o escala de pH) */
+  graficaSerie(s, c){
+    const h = Modelo.historial, x = h.map(p => p.hora), y = h.map(p => p[s.k]);
+    const alerta = h.map(p => s.k in p.alertas), esPh = s.k === 'ph';
+    const [yMin, yMax] = esPh ? [0, 14] : this.ejeY(s, y);            // el pH muestra siempre la escala completa
+    const fondo = esPh ? this.fondoPh(c.tx) : {shapes:[this.franjaNormal(s.k, yMin, yMax, c.ok)], annotations:[]};
+    Plotly.react('g-' + s.k, [
+      {x, y, type:'scatter', mode:'lines', line:{color:esPh ? c.tx : c.azul, width:esPh ? 2.5 : 2},
+       hovertemplate:`%{x}<br>%{y:.${s.f}f} ${s.u}<extra></extra>`},
+      {x:x.filter((_, i) => alerta[i]), y:y.filter((_, i) => alerta[i]), type:'scatter', mode:'markers',
+       marker:{color:c.mal, size:8, line:{color:'#fff', width:1.5}}, hoverinfo:'skip'}
+    ], {
+      ...FONDO_TRANSPARENTE, font:{color:c.tx, size:11}, showlegend:false,
+      title:{text:s.t + (s.u ? ` (${s.u})` : ''), font:{size:13}, x:.03, xanchor:'left'},
+      margin:{l:46, r:esPh ? 66 : 16, t:34, b:44},
+      // marcas transparentes de 8 px: separan las horas del eje X del "0" del eje Y
+      xaxis:{showgrid:false, nticks:4, tickfont:{size:10}, fixedrange:true, ticks:'outside', ticklen:8, tickcolor:'rgba(0,0,0,0)'},
+      yaxis:{range:[yMin, yMax], gridcolor:c.linea, zeroline:false, fixedrange:true, showgrid:!esPh, dtick:esPh ? 2 : undefined},
+      shapes:fondo.shapes, annotations:fondo.annotations
+    }, PLOT_CFG);
+  },
+
+  /* Límites del eje Y: del mínimo al máximo del sensor, ampliados si algún dato se sale */
+  ejeY(s, y){
+    const bajo = Math.min(s.d[0], ...y), alto = Math.max(s.d[1], ...y);
+    return [bajo, alto + (alto - bajo) * .04];
+  },
+
+  /* Rango "normal" de cada sensor (la distancia solo tiene mínimo) */
+  banda(k){
+    const u = Modelo.umbrales;
+    return k === 'dist' ? [u.dist_min, Infinity] : u[k];
+  },
+
+  /* Franja verde con el rango normal, para las gráficas que no son de pH */
+  franjaNormal(k, yMin, yMax, color){
+    const [lo, hi] = this.banda(k);
+    return {type:'rect', xref:'paper', x0:0, x1:1, yref:'y', y0:Math.max(lo, yMin), y1:Math.min(hi, yMax),
+            fillcolor:color, opacity:.14, line:{width:0}, layer:'below'};
+  },
+
+  /* Fondo de la serie de pH: escala 0-14 en degradado, límites de alerta y etiquetas ácido/neutro/alcalino */
+  fondoPh(tx){
+    const shapes = [];
+    for (let i = 0; i < 28; i++)         // 28 franjas de medio punto con color interpolado = degradado
+      shapes.push({type:'rect', xref:'paper', x0:0, x1:1, yref:'y', y0:i / 2, y1:(i + 1) / 2,
+                   fillcolor:colorPh(i / 2 + .25), opacity:.5, line:{width:0}, layer:'below'});
+    Modelo.umbrales.ph.forEach(v => shapes.push({type:'line', xref:'paper', x0:0, x1:1, yref:'y', y0:v, y1:v,
+                                                 line:{color:tx, width:1.5, dash:'dash'}}));   // límites de alerta
+    const nota = (y, texto) => ({xref:'paper', x:1.012, xanchor:'left', yref:'y', y, text:texto, showarrow:false, font:{size:10, color:tx}});
+    return {shapes, annotations:[nota(1.3, 'ÁCIDO'), nota(7, 'NEUTRO'), nota(12.7, 'ALCALINO')]};
+  },
+
+  /* Medidor del nivel del agua (la marca roja es el nivel crítico) */
+  graficaNivel(l, c){
+    const crit = (Modelo.altura - Modelo.umbrales.dist_min) / Modelo.altura * 100;
+    Plotly.react('g-nivel', [{
+      type:'indicator', mode:'gauge+number', value:l.nivel,
+      number:{suffix:' %', valueformat:'.0f'}, title:{text:'Nivel del agua', font:{size:13}},
+      gauge:{axis:{range:[0, 100]}, bar:{color:'dist' in l.alertas ? c.mal : c.azul},
+             bgcolor:'rgba(0,0,0,0)', borderwidth:0,
+             steps:[{range:[0, crit], color:'rgba(46,158,79,.16)'}, {range:[crit, 100], color:'rgba(216,67,67,.28)'}],
+             threshold:{line:{color:c.mal, width:3}, thickness:.85, value:crit}}
+    }], {...FONDO_TRANSPARENTE, font:{color:c.tx}, margin:{l:28, r:28, t:56, b:12}}, PLOT_CFG);
+  },
+
+  /* Barra de la escala de pH (0-14) con el pH actual marcado, números, separadores y llaves ácido/neutro/alcalino */
+  graficaEscala(l, c){
+    const {tx, mal} = c;
+    const ph = Math.min(14, Math.max(0, l.ph)), u = Modelo.umbrales.ph, alerta = 'ph' in l.alertas;
+    const xs = [], zs = [];
+    for (let i = -5; i <= 145; i++){ const x = i / 10; xs.push(x); zs.push(Math.min(14, Math.max(0, x))); }
+    const shapes = [], anot = [];
+    for (let i = 0; i < 14; i++)          // separadores blancos entre cada número
+      shapes.push({type:'line', xref:'x', yref:'y', x0:i + .5, x1:i + .5, y0:-.5, y1:.5, line:{color:'#fff', width:3}});
+    u.forEach(v => shapes.push({type:'line', xref:'x', yref:'y', x0:v, x1:v, y0:-.62, y1:.62,
+                                line:{color:tx, width:2, dash:'dot'}}));       // límites del rango seguro
+    for (let i = 0; i <= 14; i++)
+      anot.push({xref:'x', yref:'y', x:i, y:.92, text:`<b>${i}</b>`, showarrow:false, font:{size:13, color:tx}});
+    // llaves en V debajo de la barra: ácido (0-6), neutro (7), alcalino (8-14)
+    const llave = (a, b) => shapes.push({type:'path', xref:'x', yref:'y', line:{color:tx, width:1.5},
+                                         path:`M${a},-0.72 L${(a + b) / 2},-1.25 L${b},-0.72`});
+    llave(-0.5, 6.5); llave(7.5, 14.5);
+    shapes.push({type:'line', xref:'x', yref:'y', x0:7, x1:7, y0:-.72, y1:-1.25, line:{color:tx, width:1.5}});
+    [[3, 'ácido'], [7, 'neutro'], [11, 'alcalino']].forEach(([x, t]) =>
+      anot.push({xref:'x', yref:'y', x, y:-1.62, text:t, showarrow:false, font:{size:15, color:tx}}));
+    const clase = ph < 6.5 ? 'ácido' : ph > 7.5 ? 'alcalino' : 'neutro';
+    Plotly.react('g-escala', [
+      {type:'heatmap', x:xs, y:[0], z:[zs], colorscale:PH_COLORES.map((col, i) => [i / 14, col]),
+       zmin:0, zmax:14, showscale:false, hoverinfo:'skip'},
+      {type:'scatter', mode:'markers', x:[ph], y:[0], hoverinfo:'skip',
+       marker:{symbol:'circle', size:22, color:'#fff', line:{color:alerta ? mal : '#111', width:4}}}
+    ], {
+      ...FONDO_TRANSPARENTE, font:{color:tx}, showlegend:false,
+      title:{text:`<b>pH ${l.ph.toFixed(1)}</b> · ${clase}${alerta ? ' ⚠ fuera del rango seguro' : ''}` +
+                  `<br><sup>Rango seguro ${u[0]} a ${u[1]} (líneas punteadas)</sup>`,
+             font:{size:17, color:alerta ? mal : tx}, x:.5, xanchor:'center'},
+      margin:{l:14, r:14, t:64, b:6},
+      xaxis:{range:[-.5, 14.5], visible:false, fixedrange:true},
+      yaxis:{range:[-1.95, 1.3], visible:false, fixedrange:true},
+      shapes, annotations:anot
+    }, PLOT_CFG);
+  },
+
+  render(l, fila = true, graficar = true){
+    const al = l.alertas, hay = Object.keys(al).length > 0;
+    SENS.forEach(s => {
+      const c = $('c-' + s.k);
+      c.querySelector('.val').textContent = l[s.k].toFixed(s.f);
+      c.classList.toggle('bad', s.k in al);
+    });
+    $('banner').textContent = hay ? '⚠ ALERTA: ' + Object.values(al).join(' | ') : '✔ Agua en condiciones normales';
+    $('banner').className = hay ? 'bad' : 'ok';
+    if (graficar) this.graficas();
+    if (!fila) return;
+    const tr = document.createElement('tr');
+    if (hay) tr.className = 'bad';
+    // textContent en cada celda: los mensajes vienen del servidor y no se interpretan como HTML
+    [l.hora, l.ph.toFixed(1), l.ec.toFixed(0), l.turb.toFixed(1), l.dist.toFixed(0),
+     hay ? '⚠ ' + Object.values(al).join('; ') : 'Normal'].forEach(txt => {
+      const td = document.createElement('td'); td.textContent = txt; tr.appendChild(td);
+    });
+    const tb = $('historial'); tb.prepend(tr);
+    while (tb.rows.length > 12) tb.deleteRow(-1);
+  }
+};
+
+/* ================= CONTROLADOR ================= */
+async function enviar(ruta, cuerpo){
+  const r = await fetch(ruta, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(cuerpo || {})});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Error ' + r.status);
+  return d;
+}
+
+const Controlador = {
+  config:null, pausado:false, enAlerta:false, ultimoDato:0, es:null, tManual:null,
+
+  async init(){
+    Vista.init(); this.enlazar();
+    if (location.protocol === 'file:'){
+      Vista.chip('chipSrv', 'Servidor Python: sin conexión', 'bad');
+      Vista.estado('Esta página necesita el servidor de Python: ejecuta "python servidor.py" y abre http://localhost:8000 en el navegador (no el archivo directamente).', true);
+      return;
+    }
+    try {
+      const e = await (await fetch('/api/estado')).json();
+      this.aplicarConfig(e.config);
+      e.historial.forEach((l, i) => this.recibir(l, true, i === e.historial.length - 1));
+    } catch { /* si falla, el EventSource reintenta solo */ }
+    this.conectarSSE();
+    setInterval(() => this.vigilar(), 1000);
+    if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => Vista.graficas());
+  },
+
+  enlazar(){
+    $('fuente').onchange = e => this.accion('/api/fuente', {fuente:e.target.value});
+    $('intervalo').onchange = e => this.accion('/api/intervalo', {ms:+e.target.value});
+    $('btnPausa').onclick = () => this.pausar();
+    $('sonido').onchange = e => { if (e.target.checked){ Vista.ac = Vista.ac || new (window.AudioContext || window.webkitAudioContext)(); Vista.beep(); } };
+    $('btnLimpiar').onclick = () => this.accion('/api/limpiar');
+    $('aleatorio').onchange = e => this.accion('/api/aleatorio', {activo:e.target.checked});
+    document.querySelectorAll('button[data-ev]').forEach(b => b.onclick = () => this.accion('/api/evento', {evento:b.dataset.ev}));
+    $('manual').onchange = e => this.manual(e.target.checked);
+    SENS.forEach(s => $('sl-' + s.k).oninput = e => {
+      $('sv-' + s.k).textContent = (+e.target.value).toFixed(s.f);
+      if ($('manual').checked) this.enviarManual();
+    });
+    document.querySelectorAll('#umbrales input').forEach(inp => inp.onchange = () => this.enviarUmbrales());
+  },
+
+  conectarSSE(){
+    this.es = new EventSource('/events');
+    this.es.onopen = () => Vista.chip('chipSrv', 'Servidor Python: conectado', 'ok');
+    this.es.onerror = () => Vista.chip('chipSrv', 'Servidor Python: reconectando...', 'bad');
+    this.es.addEventListener('config', ev => this.aplicarConfig(JSON.parse(ev.data)));
+    this.es.addEventListener('lectura', ev => this.recibir(JSON.parse(ev.data), false));
+    this.es.addEventListener('limpiar', () => { Modelo.historial = []; Modelo.ultima = null; Vista.limpiar(); });
+  },
+
+  async accion(ruta, cuerpo){
+    try { const d = await enviar(ruta, cuerpo); if (d.config) this.aplicarConfig(d.config); }
+    catch(err){
+      if (this.config) this.aplicarConfig(this.config);   // devuelve los controles a su valor real
+      Vista.estado(err.message, true);                     // y después muestra el error (si no, se borraría)
+    }
+  },
+
+  aplicarConfig(c){
+    this.config = c;
+    Modelo.umbrales = c.umbrales;
+    Modelo.altura = c.altura_cm || 200;
+    $('fuente').value = c.fuente;
+    $('intervalo').value = String(c.intervalo_ms);
+    $('manual').checked = c.manual;
+    $('aleatorio').checked = c.aleatorio;
+    $('sliders').hidden = !c.manual;
+    $('ctrlSim').style.opacity = c.fuente === 'simulador' ? 1 : .4;
+    Vista.umbrales();
+    if (Modelo.ultima && !this.pausado) Vista.graficas();   // redibuja la franja normal y el nivel crítico
+    if (c.fuente === 'simulador'){
+      Vista.chip('chipFuente', 'Fuente: simulador de Python', 'ok');
+      Vista.estado(c.evento_auto
+        ? `Evento aleatorio en curso: ${c.evento_auto === 'descarga' ? 'descarga tóxica' : 'crecida'}`
+        : 'Simulador activo: los datos son aleatorios; usa los botones o el modo manual para provocar eventos.');
+    } else if (c.fuente === 'wokwi_http'){
+      if (c.conectado && c.estado_esp32 === 'fallo'){
+        Vista.chip('chipFuente', 'Fuente: HTTP · ESP32 con fallo', 'bad');
+        Vista.estado(`La ESP32 reporta un fallo: ${c.detalle_esp32 || 'sin detalle'}. Las muestras se omiten hasta que se recupere.`, true);
+      } else if (c.conectado){
+        Vista.chip('chipFuente', 'Fuente: HTTP · ESP32 activa', 'ok');
+        Vista.estado('Recibiendo lecturas por HTTP con el contrato HidroAlerta (POST /api/v1/lecturas).');
+      } else {
+        Vista.chip('chipFuente', 'Fuente: HTTP · esperando ESP32', 'bad');
+        Vista.estado('Esperando a la ESP32: arranca Wokwi con BACKEND_URL apuntando a este servidor, o corre simulador/simulador.py.');
+      }
+    } else if (c.error){
+      Vista.chip('chipFuente', 'Fuente: MQTT con error', 'bad');
+      Vista.estado(c.error, true);
+    } else if (c.conectado){
+      Vista.chip('chipFuente', 'Fuente: MQTT (Wokwi)', 'ok');
+      Vista.estado(`Conectado al broker ${c.broker}. Esperando datos de la ESP32 en el tema ${c.tema}...`);
+    } else {
+      Vista.chip('chipFuente', 'Fuente: MQTT conectando...', 'bad');
+      Vista.estado(`Conectando al broker ${c.broker}...`);
+    }
+  },
+
+  recibir(l, historia, graficar = true){
+    this.ultimoDato = Date.now();
+    Modelo.ultima = l;
+    Modelo.historial.push(l); if (Modelo.historial.length > MAXH) Modelo.historial.shift();
+    if (this.pausado) return;
+    Vista.render(l, true, graficar);
+    const hay = Object.keys(l.alertas).length > 0;
+    if (!historia && hay && !this.enAlerta && $('sonido').checked) Vista.beep();
+    this.enAlerta = hay;
+  },
+
+  vigilar(){
+    const c = this.config;
+    if (c && c.fuente === 'mqtt' && c.conectado && !c.error && Date.now() - this.ultimoDato > 10000)
+      Vista.estado('Conectado al broker, pero no llegan datos: revisa que la simulación en Wokwi esté corriendo (botón ▶) y que el tema coincida.', true);
+  },
+
+  pausar(){
+    this.pausado = !this.pausado;
+    $('btnPausa').textContent = this.pausado ? '▶ Reanudar' : '⏸ Pausar';
+    if (this.pausado){ $('banner').textContent = 'En pausa: la pantalla no se actualiza (Python sigue registrando)'; $('banner').className = 'pausa'; }
+    else if (Modelo.ultima) Vista.render(Modelo.ultima, false);
+  },
+
+  manual(on){
+    if (!on) return this.accion('/api/manual', {activo:false});
+    const l = Modelo.ultima || {ph:7.4, ec:400, turb:15, dist:120};
+    SENS.forEach(s => {
+      const v = +(+l[s.k]).toFixed(s.f ? 1 : 0);
+      $('sl-' + s.k).value = v; $('sv-' + s.k).textContent = v.toFixed(s.f);
+    });
+    this.enviarManual();
+  },
+  enviarManual(){
+    clearTimeout(this.tManual);
+    this.tManual = setTimeout(() => {
+      const valores = {}; SENS.forEach(s => valores[s.k] = +$('sl-' + s.k).value);
+      this.accion('/api/manual', {activo:true, valores});
+    }, 120);
+  },
+  enviarUmbrales(){
+    const v = {};
+    document.querySelectorAll('#umbrales input').forEach(inp => v[inp.dataset.k + '|' + inp.dataset.i] = parseFloat(inp.value));
+    const u = Modelo.umbrales;
+    this.accion('/api/umbrales', {
+      ph:[v['ph|0'], v['ph|1']], ec:[u.ec[0], v['ec|1']], turb:[u.turb[0], v['turb|1']], dist_min:v['dist|null']
+    });
+  }
+};
+Controlador.init();
+</script>
+</body>
+</html>

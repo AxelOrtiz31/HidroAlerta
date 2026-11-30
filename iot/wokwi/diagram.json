@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "author": "Rodrigo Hernández · HidroAlerta IoT",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_ph",
+      "top": -120,
+      "left": -260,
+      "attrs": {
+        "value": "519"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_conductividad",
+      "top": -10,
+      "left": -260,
+      "attrs": {
+        "value": "307"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_turbidez",
+      "top": 100,
+      "left": -260,
+      "attrs": {
+        "value": "41"
+      }
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "sw_fallo_conductividad",
+      "top": 230,
+      "left": -200,
+      "attrs": {
+        "bounce": "0"
+      }
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "sw_corte_red",
+      "top": 230,
+      "left": -110,
+      "attrs": {
+        "bounce": "0"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_ok",
+      "top": -60,
+      "left": 220,
+      "attrs": {
+        "color": "green"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_fallo",
+      "top": -60,
+      "left": 280,
+      "attrs": {
+        "color": "red"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_ok",
+      "top": 60,
+      "left": 200,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_fallo",
+      "top": 60,
+      "left": 260,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-hc-sr04",
+      "id": "ultra_nivel",
+      "top": -170,
+      "left": 120,
+      "attrs": {
+        "distance": "120"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "pot_ph:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pot_ph:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pot_ph:SIG",
+      "esp:32",
+      "orange",
+      []
+    ],
+    [
+      "pot_conductividad:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pot_conductividad:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pot_conductividad:SIG",
+      "esp:33",
+      "blue",
+      []
+    ],
+    [
+      "pot_turbidez:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pot_turbidez:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pot_turbidez:SIG",
+      "esp:34",
+      "green",
+      []
+    ],
+    [
+      "sw_fallo_conductividad:2",
+      "esp:27",
+      "violet",
+      []
+    ],
+    [
+      "sw_fallo_conductividad:3",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "sw_corte_red:2",
+      "esp:26",
+      "gray",
+      []
+    ],
+    [
+      "sw_corte_red:3",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:2",
+      "r_ok:1",
+      "green",
+      []
+    ],
+    [
+      "r_ok:2",
+      "led_ok:A",
+      "green",
+      []
+    ],
+    [
+      "led_ok:C",
+      "esp:GND.3",
+      "black",
+      []
+    ],
+    [
+      "esp:4",
+      "r_fallo:1",
+      "red",
+      []
+    ],
+    [
+      "r_fallo:2",
+      "led_fallo:A",
+      "red",
+      []
+    ],
+    [
+      "led_fallo:C",
+      "esp:GND.3",
+      "black",
+      []
+    ],
+    [
+      "ultra_nivel:VCC",
+      "esp:5V",
+      "red",
+      []
+    ],
+    [
+      "ultra_nivel:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "ultra_nivel:TRIG",
+      "esp:5",
+      "blue",
+      []
+    ],
+    [
+      "ultra_nivel:ECHO",
+      "esp:18",
+      "yellow",
+      []
+    ]
+  ],
+  "dependencies": {}
+}
