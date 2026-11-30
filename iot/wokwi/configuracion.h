@@ -9,7 +9,18 @@
 #define WIFI_SSID       "Wokwi-GUEST"
 #define WIFI_PASSWORD   ""
 
+// ---------- MQTT (servidor.py --fuente mqtt). Funciona sin configurar nada más ----------
+#define USAR_MQTT       1
+#define MQTT_BROKER     "broker.hivemq.com"
+#define MQTT_PUERTO     1883
+#define MQTT_TEMA       "agua/rodrigo123/datos"   // igual que TEMA en modelo.py
+
+// ---------- HTTP con el contrato HidroAlerta (servidor.py --fuente wokwi_http) ----------
+// Se activa solo cuando cambias BACKEND_URL; mientras diga CAMBIA-ESTA-URL queda apagado.
+#define USAR_HTTP       1
+
 // URL pública del backend, SIN barra al final. Ejemplos:
+//   "https://<tu-codespace>-8000.app.github.dev/api/v1"  (Codespaces, puerto 8000 en Public)
 //   "https://abc123.trycloudflare.com/api/v1"   (servidor de prueba con túnel)
 //   "https://hidroalerta.onrender.com/api/v1"   (backend real de Datos 1)
 //   "http://host.wokwi.internal:8000/api/v1"    (Wokwi en VS Code + IoT Gateway)

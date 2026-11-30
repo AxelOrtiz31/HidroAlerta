@@ -11,11 +11,13 @@ Hace exactamente lo mismo que el firmware de Wokwi, pero en tu computadora:
 
 Uso:
   python simulador.py                                    # usa http://localhost:8000/api/v1
+                                                         (arranca antes: python servidor.py --fuente wokwi_http)
   python simulador.py --url https://xxxx.trycloudflare.com/api/v1 --token mi-token
   python simulador.py --ruido                            # agrega pequeña variación a las lecturas
 
 Comandos mientras corre (escribe y presiona Enter):
   ph 7.5 | cond 800 | turb 35   cambia el valor de un "potenciómetro"
+  dist 12                        distancia del sensor al agua en cm (12 = crecida)
   fallo                          activa/desactiva el fallo de conductividad
   corte                          activa/desactiva un corte de red simulado
   llenar                         agrega 61 muestras de prueba a la cola (RF-20)
@@ -36,7 +38,7 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 
 CAPACIDAD = 60
-LIMITES_FISICOS = {"ph": (0, 14), "cond": (0, 2000), "turb": (0, 100)}
+LIMITES_FISICOS = {"ph": (0, 14), "cond": (0, 2000), "turb": (0, 100), "dist": (2, 400)}
 
 
 class Estacion:
@@ -46,7 +48,7 @@ class Estacion:
         self.dispositivo = args.dispositivo
         self.periodo = args.periodo
         self.ruido = args.ruido
-        self.valores = {"ph": args.ph, "cond": args.cond, "turb": args.turb}
+        self.valores = {"ph": args.ph, "cond": args.cond, "turb": args.turb, "dist": args.dist}
         self.fallo = False
         self.corte = False
         self.arranque = secrets.token_hex(2)            # p. ej. "a7f3"
@@ -76,7 +78,7 @@ class Estacion:
         except Exception as e:  # sin conexión, DNS, timeout, TLS...
             return -1, str(e)
 
-    def _crear_muestra(self, cuando, ph, ce, tu):
+    def _crear_muestra(self, cuando, ph, ce, tu, dist):
         self.secuencia += 1
         return {
             "dispositivo_id": self.dispositivo,
@@ -85,6 +87,7 @@ class Estacion:
             "ph": round(ph, 2),
             "conductividad_us_cm": round(ce, 1),
             "turbidez_ntu": round(tu, 1),
+            "distancia_cm": round(dist, 1),      # campo opcional: nivel del agua (HC-SR04)
         }
 
     def _encolar(self, m):
@@ -100,6 +103,7 @@ class Estacion:
             v["ph"] += random.uniform(-0.03, 0.03)
             v["cond"] += random.uniform(-5, 5)
             v["turb"] += random.uniform(-0.2, 0.2)
+            v["dist"] += random.uniform(-1, 1)
         for k, (lo, hi) in LIMITES_FISICOS.items():
             v[k] = min(max(v[k], lo), hi)       # como un potenciómetro: no sale de su rango
         return v
@@ -110,10 +114,11 @@ class Estacion:
             self.log("[captura] FALLO conductividad: lectura inválida, se omite la muestra")
             return False
         v = self._leer_controles()
-        m = self._crear_muestra(datetime.now(timezone.utc), v["ph"], v["cond"], v["turb"])
+        m = self._crear_muestra(datetime.now(timezone.utc), v["ph"], v["cond"], v["turb"], v["dist"])
         self._encolar(m)
         self.log(f"[captura] {m['lectura_id']} {m['capturada_en']}  pH={m['ph']:.2f}  "
                  f"CE={m['conductividad_us_cm']:.1f} uS/cm  Turb={m['turbidez_ntu']:.1f} NTU  "
+                 f"Dist={m['distancia_cm']:.0f} cm  "
                  f"(cola {len(self.cola)}/{CAPACIDAD})")
         return True
 
@@ -172,7 +177,7 @@ class Estacion:
             ahora = datetime.now(timezone.utc)
             antes = self.perdidas
             for i in range(60, -1, -1):
-                self._encolar(self._crear_muestra(ahora - timedelta(seconds=5 * i), v["ph"], v["cond"], v["turb"]))
+                self._encolar(self._crear_muestra(ahora - timedelta(seconds=5 * i), v["ph"], v["cond"], v["turb"], v["dist"]))
             self.log(f"[prueba] 61 muestras agregadas. Cola {len(self.cola)}/{CAPACIDAD}, "
                      f"perdidas nuevas={self.perdidas - antes}, más antigua={self.cola[0]['lectura_id']}")
 
@@ -180,11 +185,13 @@ class Estacion:
         self.log(f"[info] id={self.dispositivo} arranque={self.arranque} secuencia={self.secuencia} "
                  f"cola={len(self.cola)}/{CAPACIDAD} enviadas={self.enviadas} rechazadas={self.rechazadas} "
                  f"perdidas={self.perdidas} fallo={'SI' if self.fallo else 'no'} corte={'SI' if self.corte else 'no'} "
-                 f"valores pH={self.valores['ph']} CE={self.valores['cond']} Turb={self.valores['turb']}")
+                 f"valores pH={self.valores['ph']} CE={self.valores['cond']} Turb={self.valores['turb']} "
+                 f"Dist={self.valores['dist']}")
 
 
 def hilo_comandos(est):
-    nombres = {"ph": "ph", "cond": "cond", "ce": "cond", "conductividad": "cond", "turb": "turb", "turbidez": "turb"}
+    nombres = {"ph": "ph", "cond": "cond", "ce": "cond", "conductividad": "cond", "turb": "turb", "turbidez": "turb",
+               "dist": "dist", "distancia": "dist", "nivel": "dist"}
     for linea in sys.stdin:
         partes = linea.strip().lower().split()
         if not partes:
@@ -229,6 +236,7 @@ def main():
     p.add_argument("--ph", type=float, default=7.1)
     p.add_argument("--cond", type=float, default=600)
     p.add_argument("--turb", type=float, default=4)
+    p.add_argument("--dist", type=float, default=120, help="cm del sensor al agua")
     p.add_argument("--ruido", action="store_true", help="agrega pequeña variación aleatoria")
     p.add_argument("--ciclos", type=int, default=0, help="terminar después de N ciclos (0 = infinito)")
     args = p.parse_args()

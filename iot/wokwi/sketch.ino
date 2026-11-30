@@ -1,12 +1,18 @@
 // =====================================================================
-//  HidroAlerta · Estación virtual Wokwi (ESP32)
+//  HidroAlerta · Estación virtual Wokwi (ESP32) · calidad y nivel del agua
 //  RF-15 captura · RF-16 validación · RF-17 transmisión
 //  RF-18 identidad · RF-19 estado · RF-20 cola temporal de 60 muestras
+//
+//  Envía cada 5 s por DOS caminos (se activan en configuracion.h):
+//    MQTT -> broker.hivemq.com, tema agua/rodrigo123/datos  (servidor.py --fuente mqtt)
+//    HTTP -> BACKEND_URL/lecturas con el contrato HidroAlerta (servidor.py --fuente wokwi_http
+//            o el backend FastAPI del equipo), con cola FIFO y reintentos
 //
 //  Entradas:
 //    GPIO 32 -> potenciómetro pH            (0–4095 -> 0–14)
 //    GPIO 33 -> potenciómetro conductividad (0–4095 -> 0–2000 µS/cm)
 //    GPIO 34 -> potenciómetro turbidez      (0–4095 -> 0–100 NTU)
+//    GPIO 5 / 18 -> HC-SR04 TRIG / ECHO      (distancia al agua en cm -> nivel)
 //    GPIO 27 -> interruptor "fallo conductividad" (a la derecha = fallo)
 //    GPIO 26 -> interruptor "corte de red"        (a la derecha = sin red)
 //  Salidas:
@@ -19,6 +25,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <PubSubClient.h>
 #include <time.h>
 #include "configuracion.h"
 #include "certificados.h"
@@ -27,6 +34,8 @@
 const int PIN_PH        = 32;
 const int PIN_COND      = 33;
 const int PIN_TURB      = 34;
+const int PIN_TRIG      = 5;
+const int PIN_ECHO      = 18;
 const int PIN_FALLO     = 27;
 const int PIN_CORTE     = 26;
 const int PIN_LED_OK    = 2;
@@ -45,6 +54,7 @@ struct Muestra {
   float ph;
   float conductividad;
   float turbidez;
+  float distancia;          // cm del sensor al agua (HC-SR04)
 };
 
 Muestra cola[CAPACIDAD_COLA];
@@ -66,7 +76,10 @@ bool corteActivoAnterior   = false;
 
 WiFiClientSecure clienteSeguro;
 WiFiClient       clientePlano;
+WiFiClient       clienteMQTT;
+PubSubClient     mqtt(clienteMQTT);
 bool urlEsHttps = false;
+bool httpActivo = false;   // se desactiva solo si BACKEND_URL no se ha configurado
 
 // =====================================================================
 //  Utilidades
@@ -78,6 +91,16 @@ int leerADC(int pin) {
   long suma = 0;
   for (int i = 0; i < 8; i++) suma += analogRead(pin);
   return (int)(suma / 8);
+}
+
+// Distancia del sensor al agua en cm. Sin eco = nada cerca = 400 cm
+float leerDistanciaCm() {
+  digitalWrite(PIN_TRIG, LOW);  delayMicroseconds(2);
+  digitalWrite(PIN_TRIG, HIGH); delayMicroseconds(10);
+  digitalWrite(PIN_TRIG, LOW);
+  long t = pulseIn(PIN_ECHO, HIGH, 30000);
+  if (t == 0) return 400.0f;
+  return t * 0.0343f / 2.0f;
 }
 
 float escalar(int crudo, float maximo) {
@@ -146,6 +169,32 @@ void sincronizarReloj() {
   Serial.printf(" listo: %s\n", ahora);
 }
 
+// MQTT: reintenta cada 3 s sin bloquear
+void conectarMQTT() {
+  if (!USAR_MQTT || mqtt.connected() || corteActivo() || WiFi.status() != WL_CONNECTED) return;
+  static unsigned long ultimoIntento = 0;
+  if (ultimoIntento != 0 && millis() - ultimoIntento < 3000) return;
+  ultimoIntento = millis();
+  String id = "esp32-agua-" + String(esp_random(), HEX);
+  Serial.print("[mqtt] Conectando a " MQTT_BROKER "...");
+  if (mqtt.connect(id.c_str())) Serial.println(" ok");
+  else Serial.printf(" fallo, rc=%d\n", mqtt.state());
+}
+
+// Publica la última captura en el formato que espera servidor.py (--fuente mqtt)
+void publicarMQTT(const Muestra &m) {
+  if (!USAR_MQTT) return;
+  if (corteActivo() || !mqtt.connected()) {
+    Serial.println("[mqtt] sin conexión: no se publica (MQTT no guarda cola)");
+    return;
+  }
+  char msg[120];
+  snprintf(msg, sizeof(msg), "{\"ph\":%.2f,\"ec\":%.0f,\"turb\":%.1f,\"dist\":%.1f}",
+           m.ph, m.conductividad, m.turbidez, m.distancia);
+  if (mqtt.publish(MQTT_TEMA, msg)) Serial.printf("[mqtt] publicado en " MQTT_TEMA ": %s\n", msg);
+  else Serial.println("[mqtt] no se pudo publicar");
+}
+
 // Devuelve el código HTTP (o un número negativo si no hubo respuesta)
 int postJSON(const char *ruta, const String &cuerpo, String &respuesta) {
   String url = String(BACKEND_URL) + ruta;
@@ -185,13 +234,14 @@ void retirarFrente() {
 // =====================================================================
 //  Captura (RF-15, RF-16)
 // =====================================================================
-void crearMuestra(Muestra &m, time_t t, float ph, float ce, float tu) {
+void crearMuestra(Muestra &m, time_t t, float ph, float ce, float tu, float dist) {
   secuencia++;
   snprintf(m.lectura_id, sizeof(m.lectura_id), "arranque-%s-%04lu", arranque, secuencia);
   horaUTC(m.capturada_en, sizeof(m.capturada_en), t);
   m.ph            = redondear(ph, 2);
   m.conductividad = redondear(ce, 1);
   m.turbidez      = redondear(tu, 1);
+  m.distancia     = redondear(dist, 1);
 }
 
 // Devuelve true si se capturó una muestra válida
@@ -203,6 +253,7 @@ bool capturar() {
   float ph = escalar(leerADC(PIN_PH), 14.0f);
   float ce = escalar(leerADC(PIN_COND), 2000.0f);
   float tu = escalar(leerADC(PIN_TURB), 100.0f);
+  float dist = leerDistanciaCm();
 
   // Validación local: números finitos y dentro del rango físico del contrato
   if (isnan(ph) || isnan(ce) || isnan(tu) || ph < 0 || ph > 14 || ce < 0 || tu < 0) {
@@ -211,11 +262,12 @@ bool capturar() {
   }
 
   Muestra m;
-  crearMuestra(m, time(nullptr), ph, ce, tu);
-  encolar(m);
-  Serial.printf("[captura] %s %s  pH=%.2f  CE=%.1f uS/cm  Turb=%.1f NTU  (cola %d/%d)\n",
-                m.lectura_id, m.capturada_en, m.ph, m.conductividad, m.turbidez,
+  crearMuestra(m, time(nullptr), ph, ce, tu, dist);
+  if (httpActivo) encolar(m);          // la cola solo hace falta para HTTP
+  Serial.printf("[captura] %s %s  pH=%.2f  CE=%.1f uS/cm  Turb=%.1f NTU  Dist=%.0f cm  (cola %d/%d)\n",
+                m.lectura_id, m.capturada_en, m.ph, m.conductividad, m.turbidez, m.distancia,
                 cantidad, CAPACIDAD_COLA);
+  publicarMQTT(m);
   return true;
 }
 
@@ -239,11 +291,11 @@ bool enviarSiguiente() {
   if (cantidad == 0) return false;
   const Muestra &m = cola[cabeza];
 
-  char cuerpo[256];
+  char cuerpo[300];
   snprintf(cuerpo, sizeof(cuerpo),
            "{\"dispositivo_id\":\"%s\",\"lectura_id\":\"%s\",\"capturada_en\":\"%s\","
-           "\"ph\":%.2f,\"conductividad_us_cm\":%.1f,\"turbidez_ntu\":%.1f}",
-           DISPOSITIVO_ID, m.lectura_id, m.capturada_en, m.ph, m.conductividad, m.turbidez);
+           "\"ph\":%.2f,\"conductividad_us_cm\":%.1f,\"turbidez_ntu\":%.1f,\"distancia_cm\":%.1f}",
+           DISPOSITIVO_ID, m.lectura_id, m.capturada_en, m.ph, m.conductividad, m.turbidez, m.distancia);
 
   String resp;
   int codigo = postJSON("/lecturas", String(cuerpo), resp);
@@ -276,6 +328,10 @@ bool enviarSiguiente() {
 // =====================================================================
 void ciclo() {
   bool capturada = capturar();
+  if (!httpActivo) {                     // solo MQTT: no hay estado ni cola que enviar
+    leds(capturada && (!USAR_MQTT || mqtt.connected()) && !corteActivo(), !capturada || corteActivo());
+    return;
+  }
 
   if (!redDisponible()) {
     Serial.printf("[red] sin conexión: %d muestras pendientes, %lu perdidas\n", cantidad, perdidas);
@@ -298,10 +354,11 @@ void imprimirAyuda() {
 }
 
 void imprimirEstado() {
-  Serial.printf("[info] id=%s arranque=%s secuencia=%lu cola=%d/%d enviadas=%lu rechazadas=%lu perdidas=%lu fallo=%s corte=%s wifi=%s\n",
+  Serial.printf("[info] id=%s arranque=%s secuencia=%lu cola=%d/%d enviadas=%lu rechazadas=%lu perdidas=%lu fallo=%s corte=%s wifi=%s http=%s mqtt=%s\n",
                 DISPOSITIVO_ID, arranque, secuencia, cantidad, CAPACIDAD_COLA, enviadas, rechazadas, perdidas,
                 falloActivo() ? "SI" : "no", corteActivo() ? "SI" : "no",
-                WiFi.status() == WL_CONNECTED ? "ok" : "no");
+                WiFi.status() == WL_CONNECTED ? "ok" : "no",
+                httpActivo ? "si" : "no", !USAR_MQTT ? "apagado" : (mqtt.connected() ? "ok" : "sin conexion"));
 }
 
 // Simula 61 capturas pendientes espaciadas 5 s (terminan en la hora actual)
@@ -310,10 +367,12 @@ void llenarCola() {
   float ph = escalar(leerADC(PIN_PH), 14.0f);
   float ce = escalar(leerADC(PIN_COND), 2000.0f);
   float tu = escalar(leerADC(PIN_TURB), 100.0f);
+  float dist = leerDistanciaCm();
+  if (!httpActivo) { Serial.println("[prueba] la cola solo existe con HTTP activo (configura BACKEND_URL)"); return; }
   unsigned long perdidasAntes = perdidas;
   for (int i = 60; i >= 0; i--) {
     Muestra m;
-    crearMuestra(m, ahora - (time_t)i * 5, ph, ce, tu);
+    crearMuestra(m, ahora - (time_t)i * 5, ph, ce, tu, dist);
     encolar(m);
   }
   Serial.printf("[prueba] 61 muestras agregadas. Cola %d/%d, perdidas nuevas=%lu, más antigua=%s\n",
@@ -337,6 +396,7 @@ void revisarInterruptores() {
   }
   if (c != corteActivoAnterior) {
     Serial.println(c ? "[interruptor] CORTE de red simulado ACTIVADO" : "[interruptor] red restablecida: se envía la cola");
+    if (c && mqtt.connected()) mqtt.disconnect();
     corteActivoAnterior = c;
   }
 }
@@ -351,13 +411,18 @@ void setup() {
   pinMode(PIN_CORTE, INPUT_PULLUP);
   pinMode(PIN_LED_OK, OUTPUT);
   pinMode(PIN_LED_FALLO, OUTPUT);
+  pinMode(PIN_TRIG, OUTPUT);
+  pinMode(PIN_ECHO, INPUT);
   analogReadResolution(12);
   leds(false, false);
 
   snprintf(arranque, sizeof(arranque), "%04lx", (unsigned long)(esp_random() & 0xFFFF));
   Serial.println();
   Serial.println("=== HidroAlerta · estación virtual " DISPOSITIVO_ID " (datos simulados) ===");
-  Serial.printf("Arranque: %s  Backend: %s\n", arranque, BACKEND_URL);
+  httpActivo = USAR_HTTP && String(BACKEND_URL).indexOf("CAMBIA-ESTA-URL") < 0;
+  Serial.printf("Arranque: %s\n", arranque);
+  Serial.printf("HTTP: %s\n", httpActivo ? BACKEND_URL : "apagado (pon BACKEND_URL en configuracion.h para activarlo)");
+  Serial.println(USAR_MQTT ? "MQTT: " MQTT_BROKER " tema " MQTT_TEMA : "MQTT: apagado");
 
   urlEsHttps = String(BACKEND_URL).startsWith("https://");
   if (urlEsHttps) {
@@ -370,6 +435,8 @@ void setup() {
   }
 
   conectarWiFi();
+  mqtt.setServer(MQTT_BROKER, MQTT_PUERTO);
+  conectarMQTT();
   sincronizarReloj();                    // el contrato exige reloj antes de capturar
   falloActivoAnterior = falloActivo();
   corteActivoAnterior = corteActivo();
@@ -380,6 +447,8 @@ void setup() {
 void loop() {
   leerSerial();
   revisarInterruptores();
+  conectarMQTT();
+  if (USAR_MQTT) mqtt.loop();            // mantiene viva la conexión con el broker
 
   unsigned long ahora = millis();
   if ((long)(ahora - proximoCiclo) >= 0) {
