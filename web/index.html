@@ -4,28 +4,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Iniciar sesión · HidroAlerta</title>
-    <meta name="description" content="Acceso para administradores de HidroAlerta." />
+    <meta name="description" content="Acceso al tablero de monitoreo de HidroAlerta." />
     <link rel="stylesheet" href="css/login.css" />
   </head>
   <body class="login">
     <div class="login__grid">
-      <section class="login__panel" aria-hidden="false">
-        <div class="marca">
-          <p class="wordmark">HidroAlerta</p>
-        </div>
+      <section class="login__panel" aria-labelledby="presentacion">
+        <p class="wordmark">HidroAlerta</p>
 
         <div>
-          <h1 class="panel__titulo">Detecta el cambio en el agua antes del daño.</h1>
+          <h1 class="panel__titulo" id="presentacion">Monitoreo de calidad del agua</h1>
           <p class="panel__texto">
-            Pronósticos y alertas de pH, conductividad y turbidez para vigilar ríos, canales y agua de riego.
+            Consulta las lecturas y alertas de pH, conductividad y turbidez del canal de riego.
           </p>
         </div>
-
-        <figure class="escala">
-          <div class="escala__barra"><span class="escala__marca" style="left: 52.8%"></span></div>
-          <div class="escala__numeros"><span>0</span><span>7</span><span>14</span></div>
-          <figcaption>Escala de pH. Marca en 7.4, lectura de ejemplo.</figcaption>
-        </figure>
       </section>
 
       <main class="login__form">

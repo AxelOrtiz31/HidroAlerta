@@ -16,24 +16,24 @@
   </head>
   <body class="verificando">
     <header class="cabecera">
-      <div class="cabecera__marca">
-        <div>
-          <p class="wordmark">HidroAlerta</p>
+      <div class="cabecera__contenido">
+        <div class="cabecera__marca">
+          <h1 class="wordmark">HidroAlerta</h1>
           <p class="cabecera__sub">Vigilancia de calidad del agua · ODS 11</p>
         </div>
-      </div>
-      <div class="cabecera__acciones">
-        <span class="sesion-estado" id="sesion-estado"></span>
-        <button class="boton boton--claro" id="boton-sesion" type="button">Iniciar sesión</button>
+        <div class="cabecera__acciones">
+          <span class="sesion-estado" id="sesion-estado"></span>
+          <button class="boton boton--claro" id="boton-sesion" type="button">Iniciar sesión</button>
+        </div>
       </div>
     </header>
 
     <div class="barra-estado" role="status" aria-live="polite">
-      <span id="zona-horaria" class="barra-estado__zona"></span>
-      <span class="barra-estado__sep" aria-hidden="true">·</span>
-      <span id="indicador-realtime" class="punto" data-estado="sin_configurar">Realtime: sin configurar</span>
-      <span class="barra-estado__sep" aria-hidden="true">·</span>
-      <span id="estado-consulta">Consultando…</span>
+      <div class="barra-estado__contenido">
+        <span id="zona-horaria" class="barra-estado__zona"></span>
+        <span id="indicador-realtime" class="punto" data-estado="sin_configurar">Realtime: sin configurar</span>
+        <span id="estado-consulta">Consultando…</span>
+      </div>
     </div>
 
     <div id="aviso-error" class="aviso-error" hidden>
@@ -47,7 +47,7 @@
       <section class="bloque" aria-labelledby="titulo-web1">
         <h2 id="titulo-web1" class="bloque__titulo">Fuente y estación</h2>
         <div class="rejilla rejilla--dos">
-          <article class="tarjeta" aria-labelledby="titulo-fuente">
+          <article class="tarjeta tarjeta--fuente" aria-labelledby="titulo-fuente">
             <p class="tarjeta__etiqueta" id="titulo-fuente">Fuente de agua</p>
             <p class="tarjeta__titulo" id="fuente-nombre">Sin datos</p>
             <dl class="ficha">
@@ -82,18 +82,21 @@
           <article class="tarjeta indicador" data-campo="ph">
             <p class="tarjeta__etiqueta">pH <span class="unidad">adimensional</span></p>
             <p class="indicador__valor"><span class="valor">Sin datos</span></p>
+            <p class="indicador__alerta">Fuera de rango</p>
             <p class="indicador__meta"><span class="hora">—</span></p>
             <p class="indicador__rango">Rango de demo 6–8</p>
           </article>
           <article class="tarjeta indicador" data-campo="conductividad_us_cm">
             <p class="tarjeta__etiqueta">Conductividad <span class="unidad">µS/cm</span></p>
             <p class="indicador__valor"><span class="valor">Sin datos</span></p>
+            <p class="indicador__alerta">Fuera de rango</p>
             <p class="indicador__meta"><span class="hora">—</span></p>
             <p class="indicador__rango">Rango de demo 300–900 µS/cm</p>
           </article>
           <article class="tarjeta indicador" data-campo="turbidez_ntu">
             <p class="tarjeta__etiqueta">Turbidez <span class="unidad">NTU</span></p>
             <p class="indicador__valor"><span class="valor">Sin datos</span></p>
+            <p class="indicador__alerta">Fuera de rango</p>
             <p class="indicador__meta"><span class="hora">—</span></p>
             <p class="indicador__rango">Rango de demo 0–10 NTU</p>
           </article>

@@ -15,11 +15,12 @@ Simulador aleatorio de Python (modelo.py) ────────────�
 
 Desde la raíz del repositorio (`/workspaces/HidroAlerta` en Codespaces):
 
+Instala todas las dependencias Python una sola vez siguiendo [Preparar las dependencias](../README.md#preparar-las-dependencias). Desde la raíz, inicia uno de estos modos con el intérprete del entorno virtual:
+
 ```bash
-pip install -r iot/requirements.txt          # solo hace falta para MQTT
-python3 iot/servidor.py                      # datos aleatorios del simulador de Python
-python3 iot/servidor.py --fuente mqtt        # datos de la ESP32 de Wokwi por MQTT
-python3 iot/servidor.py --fuente wokwi_http  # datos por HTTP con el contrato HidroAlerta
+.venv/bin/python iot/servidor.py                      # datos aleatorios del simulador de Python
+.venv/bin/python iot/servidor.py --fuente mqtt        # datos de la ESP32 de Wokwi por MQTT
+.venv/bin/python iot/servidor.py --fuente wokwi_http  # datos por HTTP con el contrato HidroAlerta
 ```
 
 Abre **http://localhost:8000**. En Codespaces: pestaña **PUERTOS**, puerto 8000. No abras `dashboard.html` con doble clic: necesita el servidor.
@@ -29,10 +30,7 @@ Al elegir **HTTP · contrato HidroAlerta** se cargan los umbrales del perfil sin
 
 ### Machine learning con datos históricos
 
-El servidor carga el Isolation Forest de [`analitica/`](../analitica/README.md). Si no existe, lo entrena solo con el histórico sintético. Necesita `pip install -r analitica/requirements.txt`; sin eso usa un sustituto simple.
-Con la fuente **HTTP · contrato HidroAlerta**, cada lectura se clasifica como habitual o atípica. Si es atípica, el dashboard muestra la alerta "Combinación atípica según el modelo ML", y `/api/v1` guarda `clase_ml` y `version_modelo`.
-Para probarlo, en el simulador escribe `ph 7`, `cond 880`, `turb 0.5`: pasa las reglas, pero el modelo lo marca.
-Para entrenar con tus propios datos: exporta el CSV desde el dashboard y corre `python3 -m analitica.entrenar --datos monitoreo_agua.csv`. Luego reinicia el servidor.
+En esta copia del repositorio no están incluidos los módulos de entrenamiento ni el detector de `analitica`; el servidor informa que ML no está disponible y usa el evaluador de reglas. No hay un `analitica/requirements.txt` que instalar. La lista compartida instala únicamente las dependencias de las funciones implementadas.
 
 ### Guardar en Firestore
 

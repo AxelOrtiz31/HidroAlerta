@@ -3,7 +3,7 @@ import { serieConHuecos } from "./kpi.js";
 export const INDICADORES = [
   { campo: "ph", titulo: "pH", unidad: "adimensional", color: "#0E7C86", decimales: 2 },
   { campo: "conductividad_us_cm", titulo: "Conductividad", unidad: "µS/cm", color: "#0B2545", decimales: 0 },
-  { campo: "turbidez_ntu", titulo: "Turbidez", unidad: "NTU", color: "#2EC4D6", decimales: 1 },
+  { campo: "turbidez_ntu", titulo: "Turbidez", unidad: "NTU", color: "#2EC4D6", borde: "#0E7C86", decimales: 1 },
 ];
 
 const formatoHora = new Intl.DateTimeFormat("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
@@ -15,7 +15,7 @@ function crearGrafica(lienzo, indicador, limites) {
     label: etiqueta,
     data: [],
     valorFijo: valor,
-    borderColor: "#F5A623",
+    borderColor: "#84510A",
     borderWidth: 1.5,
     borderDash: [6, 4],
     pointRadius: 0,
@@ -27,10 +27,10 @@ function crearGrafica(lienzo, indicador, limites) {
     {
       label: `${indicador.titulo} (${indicador.unidad})`,
       data: [],
-      borderColor: indicador.color,
+      borderColor: indicador.borde ?? indicador.color,
       backgroundColor: indicador.color,
-      borderWidth: 2,
-      pointRadius: 2.5,
+      borderWidth: 2.5,
+      pointRadius: 3,
       pointHoverRadius: 5,
       spanGaps: false, 
       tension: 0.15,
@@ -53,6 +53,11 @@ function crearGrafica(lienzo, indicador, limites) {
       plugins: {
         legend: { display: false },
         tooltip: {
+          backgroundColor: "#0B2545",
+          titleColor: "#F0F5FA",
+          bodyColor: "#F0F5FA",
+          titleFont: fuente,
+          bodyFont: fuente,
           filter: (item) => item.datasetIndex === 0,
           callbacks: {
             title: (items) => (items.length ? `${formatoHora.format(items[0].parsed.x)} (hora local)` : ""),

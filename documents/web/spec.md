@@ -14,6 +14,8 @@ El usuario autenticado controla el simulador Python interno desde la sección **
 
 ## Aceptación
 
+- El acceso y el tablero usan la paleta de HidroAlerta. El azul profundo `#0B2545` da contraste a títulos y cabeceras. El verde azulado `#0E7C86` marca acciones. El cian `#2EC4D6` sirve de acento. El fondo usa `#F0F5FA` y el texto secundario `#5B6B7F`. Los controles conservan un foco visible y las alertas indican su gravedad con texto.
+
 - Presentar fuente, última muestra y estado. Capturar pantalla sin datos, activa, con fallo y desconectada.
 - Rechazar un correo mal formado desde el formulario antes de solicitar Auth, mostrar mensajes distintos para correo inválido y no autorizado, y confirmar que el enlace de correo vuelve al dashboard desde la URL local autorizada.
 - Interrumpir únicamente el WebSocket de Realtime desde la red de prueba. Verificar que el sondeo actualiza el tablero y que, al recuperar el canal, cada lectura y alerta aparece una vez.
