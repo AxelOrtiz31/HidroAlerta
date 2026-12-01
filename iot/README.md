@@ -25,6 +25,17 @@ La fuente también se cambia desde la página. Si el puerto está ocupado: `--pu
 
 Al elegir **HTTP · contrato HidroAlerta** se cargan los umbrales del perfil sintético v1 del equipo (pH 6–8, CE 300–900 µS/cm, turbidez 0–10 NTU). Con Simulador o MQTT se usan los propios (pH 6.5–8.5, CE hasta 800, turbidez hasta 50). En los dos casos el nivel crítico es con el agua a menos de 20 cm del sensor. Los umbrales se pueden editar desde la página.
 
+### Machine learning con datos históricos
+
+El servidor carga el Isolation Forest de [`analitica/`](../analitica/README.md). Si no existe, lo entrena solo con el histórico sintético. Necesita `pip install -r analitica/requirements.txt`; sin eso usa un sustituto simple.
+Con la fuente **HTTP · contrato HidroAlerta**, cada lectura se clasifica como habitual o atípica. Si es atípica, el dashboard muestra la alerta "Combinación atípica según el modelo ML", y `/api/v1` guarda `clase_ml` y `version_modelo`.
+Para probarlo, en el simulador escribe `ph 7`, `cond 880`, `turb 0.5`: pasa las reglas, pero el modelo lo marca.
+Para entrenar con tus propios datos: exporta el CSV desde el dashboard y corre `python3 -m analitica.entrenar --datos monitoreo_agua.csv`. Luego reinicia el servidor.
+
+### Guardar en Firestore
+
+`python3 iot/servidor.py --fuente wokwi_http --firestore` guarda lecturas, alertas y estado con la estructura del contrato (`dispositivos/esp32-01/lecturas/{lectura_id}`, `/alertas/{lectura_id}`). Configurar la conexión (emulador o proyecto real) se explica en [analitica/README.md](../analitica/README.md#conexión).
+
 ### Probar el contrato HidroAlerta sin Wokwi
 
 Terminal 1: `python3 iot/servidor.py --fuente wokwi_http`
