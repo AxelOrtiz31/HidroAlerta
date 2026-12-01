@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="es-MX">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HidroAlerta · Estación simulada</title>
+    <meta name="description" content="Tablero de vigilancia de calidad del agua de un canal de riego simulado (pH, conductividad y turbidez)." />
+    <link rel="icon" href="img/icono.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/style.css" />
+    <script src="config-entorno.js"></script>
+    <script src="js/config.js"></script>
+    <script src="vendor/chart-4.4.8.umd.js" defer></script>
+    <script src="vendor/supabase-js-2.120.0.umd.js" defer></script>
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <header class="cabecera">
+      <div class="cabecera__marca">
+        <img src="img/icono.svg" alt="" width="36" height="36" />
+        <div>
+          <p class="wordmark">HidroAlerta</p>
+          <p class="cabecera__sub">Vigilancia de calidad del agua · ODS 11</p>
+        </div>
+        <span class="rotulo-simulada" title="Estación, lecturas, escenarios y umbrales simulados">Estación simulada</span>
+      </div>
+      <div class="cabecera__acciones">
+        <span class="sesion-estado" id="sesion-estado"></span>
+        <button class="boton boton--claro" id="boton-sesion" type="button">Iniciar sesión</button>
+      </div>
+    </header>
+
+    <div class="barra-estado" role="status" aria-live="polite">
+      <span id="zona-horaria" class="barra-estado__zona"></span>
+      <span class="barra-estado__sep" aria-hidden="true">·</span>
+      <span id="indicador-realtime" class="punto" data-estado="sin_configurar">Realtime: sin configurar</span>
+      <span class="barra-estado__sep" aria-hidden="true">·</span>
+      <span id="estado-consulta">Consultando…</span>
+    </div>
+
+    <div id="aviso-error" class="aviso-error" hidden>
+      <strong>Error de actualización.</strong>
+      <span id="aviso-error-texto"></span>
+      Se conserva la última consulta exitosa.
+    </div>
+
+    <main class="contenido">
+      <!-- WEB 1 · Fuente, estado y tres tarjetas (RF-03, RF-04, RF-06, RF-13, RF-19) -->
+      <section class="bloque" aria-labelledby="titulo-web1">
+        <h2 id="titulo-web1" class="bloque__titulo">Fuente y estación</h2>
+        <div class="rejilla rejilla--dos">
+          <article class="tarjeta" aria-labelledby="titulo-fuente">
+            <p class="tarjeta__etiqueta" id="titulo-fuente">Fuente de agua</p>
+            <p class="tarjeta__titulo" id="fuente-nombre">Sin datos</p>
+            <dl class="ficha">
+              <div><dt>Identificador</dt><dd id="fuente-id">—</dd></div>
+              <div><dt>Ubicación</dt><dd id="fuente-ubicacion">—</dd></div>
+              <div><dt>Tipo</dt><dd id="fuente-tipo">—</dd></div>
+              <div><dt>Características</dt><dd id="fuente-caracteristicas">—</dd></div>
+            </dl>
+          </article>
+
+          <article class="tarjeta tarjeta--estado" id="tarjeta-estado" data-estado="sin_datos" aria-labelledby="titulo-estacion">
+            <p class="tarjeta__etiqueta" id="titulo-estacion">Estación <span id="estacion-id">esp32-01</span></p>
+            <p class="tarjeta__titulo"><span class="insignia" id="estacion-estado">Sin datos</span></p>
+            <p class="diagnostico" id="estacion-detalle" hidden></p>
+            <dl class="ficha">
+              <div><dt>Último contacto (recepción de estado)</dt><dd id="estacion-contacto">Sin datos</dd></div>
+              <div><dt>Última muestra (hora de captura)</dt><dd id="estacion-captura">Sin datos</dd></div>
+              <div><dt>Estaciones por estado</dt><dd id="estacion-recuento">—</dd></div>
+            </dl>
+          </article>
+        </div>
+
+        <div class="rejilla rejilla--tres" id="tarjetas-indicadores">
+          <article class="tarjeta indicador" data-campo="ph">
+            <p class="tarjeta__etiqueta">pH <span class="unidad">adimensional</span></p>
+            <p class="indicador__valor"><span class="valor">Sin datos</span></p>
+            <p class="indicador__meta"><span class="hora">—</span></p>
+            <p class="indicador__rango">Rango de demo 6–8</p>
+          </article>
+          <article class="tarjeta indicador" data-campo="conductividad_us_cm">
+            <p class="tarjeta__etiqueta">Conductividad <span class="unidad">µS/cm</span></p>
+            <p class="indicador__valor"><span class="valor">Sin datos</span></p>
+            <p class="indicador__meta"><span class="hora">—</span></p>
+            <p class="indicador__rango">Rango de demo 300–900 µS/cm</p>
+          </article>
+          <article class="tarjeta indicador" data-campo="turbidez_ntu">
+            <p class="tarjeta__etiqueta">Turbidez <span class="unidad">NTU</span></p>
+            <p class="indicador__valor"><span class="valor">Sin datos</span></p>
+            <p class="indicador__meta"><span class="hora">—</span></p>
+            <p class="indicador__rango">Rango de demo 0–10 NTU</p>
+          </article>
+        </div>
+        <p class="nota" id="nota-clasificacion"></p>
+      </section>
+
+      <!-- WEB 2 · Gráficas, indicadores y detalle de alertas (RF-07, RF-11, RF-12, RF-13) -->
+      <section class="bloque" aria-labelledby="titulo-web2">
+        <div class="bloque__cabecera">
+          <h2 id="titulo-web2" class="bloque__titulo">Tendencias y alertas</h2>
+          <div class="controles">
+            <div class="segmentado" role="radiogroup" aria-label="Periodo">
+              <label><input type="radio" name="periodo" value="5" checked /> 5 min</label>
+              <label><input type="radio" name="periodo" value="15" /> 15 min</label>
+            </div>
+            <button class="boton" id="boton-reporte" type="button" title="Descargar lecturas y alertas del periodo visible (CSV)">
+              Descargar reporte
+            </button>
+          </div>
+        </div>
+
+        <div class="rejilla rejilla--cuatro">
+          <article class="tarjeta kpi">
+            <p class="tarjeta__etiqueta">Lecturas fuera de rango</p>
+            <p class="kpi__valor" id="kpi-fuera">Sin datos</p>
+            <p class="kpi__meta" id="kpi-fuera-fraccion">—</p>
+          </article>
+          <article class="tarjeta kpi">
+            <p class="tarjeta__etiqueta">Lecturas atípicas (modelo)</p>
+            <p class="kpi__valor" id="kpi-atipicas">Sin datos</p>
+            <p class="kpi__meta" id="kpi-atipicas-fraccion">—</p>
+          </article>
+          <article class="tarjeta kpi">
+            <p class="tarjeta__etiqueta">Alertas pendientes</p>
+            <p class="kpi__valor" id="kpi-alertas">—</p>
+            <p class="kpi__meta">en el periodo</p>
+          </article>
+          <article class="tarjeta kpi">
+            <p class="tarjeta__etiqueta">Lecturas en el periodo</p>
+            <p class="kpi__valor" id="kpi-lecturas">—</p>
+            <p class="kpi__meta" id="kpi-huecos">—</p>
+          </article>
+        </div>
+
+        <div class="rejilla rejilla--tres">
+          <figure class="tarjeta grafica"><figcaption>pH</figcaption><div class="grafica__lienzo"><canvas id="grafica-ph" aria-label="Tendencia de pH"></canvas></div></figure>
+          <figure class="tarjeta grafica"><figcaption>Conductividad (µS/cm)</figcaption><div class="grafica__lienzo"><canvas id="grafica-conductividad_us_cm" aria-label="Tendencia de conductividad"></canvas></div></figure>
+          <figure class="tarjeta grafica"><figcaption>Turbidez (NTU)</figcaption><div class="grafica__lienzo"><canvas id="grafica-turbidez_ntu" aria-label="Tendencia de turbidez"></canvas></div></figure>
+        </div>
+        <p class="nota">La línea se interrumpe cuando dos muestras distan más de 7,5 s. Las líneas punteadas ámbar marcan los límites del perfil sintético de la demo.</p>
+
+        <article class="tarjeta" aria-labelledby="titulo-alertas">
+          <p class="tarjeta__etiqueta" id="titulo-alertas">Detalle de alertas del periodo</p>
+          <p class="vacio" id="alertas-vacio">Sin alertas en el periodo.</p>
+          <ul class="alertas" id="lista-alertas"></ul>
+        </article>
+      </section>
+
+      <section class="bloque pruebas" id="panel-pruebas" hidden aria-labelledby="titulo-pruebas">
+        <h2 id="titulo-pruebas" class="bloque__titulo">Panel de pruebas (WEB-5)</h2>
+        <p class="nota">Desconecta solo el canal Realtime: el sondeo de cinco segundos debe seguir actualizando. Al reconectar se recupera la ventana completa por HTTP.</p>
+        <div class="controles">
+          <button class="boton" id="boton-rt-desconectar" type="button">Desconectar Realtime</button>
+          <button class="boton" id="boton-rt-conectar" type="button">Reconectar Realtime</button>
+          <label class="interruptor"><input type="checkbox" id="pausar-sondeo" /> Pausar sondeo</label>
+        </div>
+        <ol class="bitacora" id="bitacora"></ol>
+      </section>
+    </main>
+
+    <footer class="pie">
+      <p>
+        <strong>Procedencia:</strong> la estación <code>esp32-01</code>, el canal, las lecturas, los escenarios y los umbrales
+        son simulados (Wokwi). Las salidas orientan la priorización de una inspección; determinar contaminación o aptitud para
+        riego requiere inspecciones y análisis especializados.
+      </p>
+      <p>The Nameless · Universidad Tecnológica de Tulancingo</p>
+    </footer>
+
+    <dialog class="dialogo" id="dialogo-sesion">
+      <form id="formulario-sesion" method="dialog" novalidate>
+        <h2>Acceso institucional</h2>
+        <p class="nota">El tablero de la demo es de consulta pública. La sesión habilita las funciones por rol de la siguiente iteración.</p>
+        <label>Correo<input type="email" id="sesion-correo" autocomplete="username" required /></label>
+        <label>Contraseña<input type="password" id="sesion-contrasena" autocomplete="current-password" minlength="8" required /></label>
+        <p class="dialogo__mensaje" id="sesion-mensaje" role="alert"></p>
+        <div class="dialogo__acciones">
+          <button class="boton boton--primario" type="submit" value="entrar">Iniciar sesión</button>
+          <button class="boton" type="submit" value="registrar">Crear cuenta</button>
+          <button class="boton boton--texto" type="button" id="sesion-cerrar">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Supabase demo</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <h1>Productos</h1>
+  <ul id="lista"></ul>
+
+  <script>
+    const SUPABASE_URL = 'https://qnzevtaloepkytmfkihs.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_jn7LBcyYtv-R7xl543KbOQ_zCy7phqR';
+
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    async function cargarDatos() {
+      const { data, error } = await db
+        .from('prueba')
+        .select('id, texto')
+        .order('id');
+
+      if (error) {
+        console.error('Error:', error.message);
+        return;
+      }
+
+      const lista = document.getElementById('lista');
+      data.forEach(fila => {
+        const li = document.createElement('li');
+        li.textContent = `${fila.id}: ${fila.texto}`;
+        lista.appendChild(li);
+      });
+    }
+
+    cargarDatos();
+  </script>
+</body>
+</html>
