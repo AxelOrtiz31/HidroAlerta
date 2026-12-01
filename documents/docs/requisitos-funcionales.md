@@ -8,13 +8,13 @@ Demo indica aceptación obligatoria. Parcial distingue la parte demostrable del 
 
 El sistema deberá permitir que los usuarios se autentiquen para acceder a la plataforma.
 
-**Posterior · Datos 1 / Web 1.** Alta por correo, inicio y cierre de sesión; una ruta protegida rechaza un token inválido.
+**Demo · Datos 1 / Web 1.** Iniciar y cerrar sesión con una cuenta creada por el administrador. Exigir el cambio de la contraseña temporal antes de consultar el tablero. Una ruta protegida rechaza un token inválido.
 
 ### RF-02 · Gestión de usuarios y roles
 
 El sistema deberá permitir administrar usuarios y asignar permisos de acuerdo con sus funciones dentro de la plataforma.
 
-**Posterior · Datos 1.** El administrador asigna administrador, analista o consulta. Una petición directa con rol de consulta no modifica datos.
+**Parcial · Datos 1.** Un administrador principal crea cuentas de cliente y las asocia con su estación. Un cliente solo consulta los datos de su estación una vez completado el cambio de contraseña. La gestión de roles adicionales queda para una iteración posterior.
 
 ### RF-03 · Gestión de fuentes de agua
 

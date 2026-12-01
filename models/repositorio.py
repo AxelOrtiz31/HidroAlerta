@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -23,6 +24,8 @@ def inicializar_detector_ml() -> DetectorML | None:
     global _detector_ml, _detector_inicializado
     _detector_ml = DetectorML.cargar(entrenar_si_falta=True)
     _detector_inicializado = True
+    if _detector_ml is not None:
+        logging.getLogger("uvicorn.error").info("Modelo ML activo: %s", _detector_ml.version)
     return _detector_ml
 
 
@@ -131,7 +134,12 @@ def guardar_lectura(lectura: LecturaEntrada) -> tuple[int, dict[str, str]]:
 
 
 def guardar_estado(estado: EstadoEntrada) -> dict[str, str]:
-    """Actualiza el último diagnóstico y contacto del dispositivo en PostgreSQL."""
+    registrar_contacto(estado)
+    return {"resultado": "registrado"}
+
+
+def registrar_contacto(estado: EstadoEntrada) -> datetime:
+    """Registra el diagnóstico y devuelve la marca exacta de recepción."""
     try:
         with conectar() as conn, conn.cursor() as cursor:
             cursor.execute(
@@ -139,17 +147,37 @@ def guardar_estado(estado: EstadoEntrada) -> dict[str, str]:
                 UPDATE public.dispositivos
                 SET estado = %s, detalle = %s, ultimo_contacto = clock_timestamp()
                 WHERE dispositivo_id = %s
+                RETURNING ultimo_contacto
                 """,
                 (estado.estado, estado.detalle, estado.dispositivo_id),
             )
-            if not cursor.rowcount:
+            contacto = cursor.fetchone()
+            if contacto is None:
                 raise HTTPException(status_code=404, detail="Dispositivo desconocido.")
+            return contacto[0]
     except psycopg.Error:
         raise HTTPException(
             status_code=503,
             detail="No se pudo guardar el estado en PostgreSQL.",
         ) from None
-    return {"resultado": "registrado"}
+
+
+def desconectar_si_es_ultimo_contacto(dispositivo_id: str, contacto: datetime) -> None:
+    """Apaga la simulación sin eclipsar un contacto más reciente de Wokwi."""
+    try:
+        with conectar() as conn, conn.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE public.dispositivos
+                SET estado = 'desconectado', detalle = NULL
+                WHERE dispositivo_id = %s AND ultimo_contacto = %s
+                """,
+                (dispositivo_id, contacto),
+            )
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503, detail="No se pudo actualizar la conexión de la estación."
+        ) from None
 
 
 def obtener_dispositivo(cursor: psycopg.Cursor[Any], device_id: str) -> dict[str, Any]:
@@ -206,9 +234,15 @@ def obtener_estacion(dispositivo_id: str) -> dict[str, Any]:
         return estacion
 
 
-def obtener_lecturas(dispositivo_id: str, minutos: int) -> list[dict[str, Any]]:
+def obtener_lecturas(
+    dispositivo_id: str, minutos: int, hasta: datetime | None = None
+) -> list[dict[str, Any]]:
     ventana = validar_ventana(minutos)
     verificar_estacion_demo(dispositivo_id)
+    fin = hasta or datetime.now(UTC)
+    if fin.tzinfo is None or fin.utcoffset() is None:
+        raise HTTPException(status_code=422, detail="hasta debe incluir zona horaria.")
+    fin = fin.astimezone(UTC)
     with conectar() as conn, conn.cursor() as cursor:
         obtener_dispositivo(cursor, dispositivo_id)
         cursor.execute(
@@ -217,17 +251,23 @@ def obtener_lecturas(dispositivo_id: str, minutos: int) -> list[dict[str, Any]]:
                    ph, conductividad_us_cm, turbidez_ntu, fuera_de_rango,
                    clase_ml, version_perfil, version_modelo
             FROM public.lecturas
-            WHERE dispositivo_id = %s AND capturada_en >= %s
+            WHERE dispositivo_id = %s AND capturada_en >= %s AND capturada_en <= %s
             ORDER BY capturada_en ASC
             """,
-            (dispositivo_id, datetime.now(UTC) - timedelta(minutes=ventana)),
+            (dispositivo_id, fin - timedelta(minutes=ventana), fin),
         )
         return [row_dict(cursor, record) for record in cursor.fetchall()]
 
 
-def obtener_alertas(dispositivo_id: str, minutos: int) -> list[dict[str, Any]]:
+def obtener_alertas(
+    dispositivo_id: str, minutos: int, hasta: datetime | None = None
+) -> list[dict[str, Any]]:
     ventana = validar_ventana(minutos)
     verificar_estacion_demo(dispositivo_id)
+    fin = hasta or datetime.now(UTC)
+    if fin.tzinfo is None or fin.utcoffset() is None:
+        raise HTTPException(status_code=422, detail="hasta debe incluir zona horaria.")
+    fin = fin.astimezone(UTC)
     with conectar() as conn, conn.cursor() as cursor:
         obtener_dispositivo(cursor, dispositivo_id)
         cursor.execute(
@@ -237,9 +277,9 @@ def obtener_alertas(dispositivo_id: str, minutos: int) -> list[dict[str, Any]]:
             FROM public.alertas AS a
             JOIN public.lecturas AS l USING (dispositivo_id, lectura_id)
             JOIN public.fuentes AS f USING (fuente_id)
-            WHERE a.dispositivo_id = %s AND l.capturada_en >= %s
+            WHERE a.dispositivo_id = %s AND l.capturada_en >= %s AND l.capturada_en <= %s
             ORDER BY l.capturada_en DESC
             """,
-            (dispositivo_id, datetime.now(UTC) - timedelta(minutes=ventana)),
+            (dispositivo_id, fin - timedelta(minutes=ventana), fin),
         )
         return [row_dict(cursor, record) for record in cursor.fetchall()]

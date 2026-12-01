@@ -6,3 +6,5 @@
 4. Usar la publicación `supabase_realtime` y las políticas de lectura del rol `authenticated`. Comprobar que llegan los cambios confirmados de la estación y probar la recuperación del histórico tras una reconexión.
 
 Integrar en los hitos de la [guía común](../docs/integracion-y-demo.md).
+
+Para el acceso administrado, aplicar la migración de cuentas y las políticas por estación. Validar la sesión antes de resolver la cuenta. Usar el UUID configurado para autorizar el alta y una clave privada de Supabase para crear el usuario. Conservar el estado del cambio inicial en el servidor. Filtrar las consultas de históricos por dispositivo y hora de captura.

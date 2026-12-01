@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>HidroAlerta · Estación simulada</title>
     <meta name="description" content="Tablero de vigilancia de calidad del agua de un canal de riego simulado (pH, conductividad y turbidez)." />
+    <link rel="icon" type="image/png" href="/img/hidroalerta-icono.png" />
     <link rel="stylesheet" href="../css/style.css" />
+    <link rel="stylesheet" href="../css/ventana.css" />
     <script src="/config-entorno.js"></script>
     <script src="../js/config.js"></script>
     <script src="../vendor/chart-4.4.8.umd.js" defer></script>
@@ -18,8 +20,11 @@
     <header class="cabecera">
       <div class="cabecera__contenido">
         <div class="cabecera__marca">
-          <h1 class="wordmark">HidroAlerta</h1>
-          <p class="cabecera__sub">Vigilancia de calidad del agua · ODS 11</p>
+          <img class="marca__icono" src="/img/hidroalerta-icono.png" width="48" height="48" alt="" />
+          <div>
+            <h1 class="wordmark">HidroAlerta</h1>
+            <p class="cabecera__sub">Vigilancia de calidad del agua · ODS 11</p>
+          </div>
         </div>
         <div class="cabecera__acciones">
           <span class="sesion-estado" id="sesion-estado"></span>
@@ -60,7 +65,7 @@
 
           <article class="tarjeta tarjeta--estado" id="tarjeta-estado" data-estado="sin_datos" aria-labelledby="titulo-estacion">
             <p class="tarjeta__etiqueta" id="titulo-estacion">Estación <span id="estacion-id">esp32-01</span></p>
-            <p class="tarjeta__titulo"><span class="insignia" id="estacion-estado">Sin datos</span></p>
+            <p class="tarjeta__titulo">Conexión <span class="insignia" id="estacion-estado">Sin datos</span></p>
             <p class="diagnostico" id="estacion-detalle" hidden></p>
             <dl class="ficha">
               <div><dt>Último contacto (recepción de estado)</dt><dd id="estacion-contacto">Sin datos</dd></div>
@@ -113,6 +118,12 @@
               <label><input type="radio" name="periodo" value="5" checked /> 5 min</label>
               <label><input type="radio" name="periodo" value="15" /> 15 min</label>
             </div>
+            <label class="ventana-hasta" for="hasta-periodo">Fin del periodo (hora local)
+              <input id="hasta-periodo" type="datetime-local" aria-describedby="ayuda-hasta" />
+            </label>
+            <span id="ayuda-hasta" class="ventana-ayuda">Vacío = seguir en vivo.</span>
+            <button class="boton" id="aplicar-periodo" type="button">Aplicar</button>
+            <button class="boton" id="periodo-en-vivo" type="button">Volver a vivo</button>
             <button class="boton" id="boton-reporte" type="button" title="Descargar lecturas y alertas del periodo visible (CSV)">
               Descargar reporte
             </button>
@@ -159,26 +170,15 @@
 
     <footer class="pie">
       <p>
-        <strong>Procedencia:</strong> la estación <code>esp32-01</code>, el canal, las lecturas, los escenarios y los umbrales
+        <strong>Procedencia:</strong> la estación <code id="dispositivo-procedencia">asignada</code>, el canal, las lecturas, los escenarios y los umbrales
         son simulados. Las salidas orientan la priorización de una inspección; determinar contaminación o aptitud para
         riego requiere inspecciones y análisis especializados.
       </p>
-      <p>The Nameless · Universidad Tecnológica de Tulancingo</p>
+      <div class="pie__marca">
+        <img src="/img/hydra-analytics.png" width="76" height="76" alt="Hydra Analytics" loading="lazy" />
+        <p>Hydra-Analytics</p>
+      </div>
     </footer>
 
-    <dialog class="dialogo" id="dialogo-sesion">
-      <form id="formulario-sesion" method="dialog" novalidate>
-        <h2>Acceso institucional</h2>
-        <p class="nota">El tablero de la demo es de consulta pública. La sesión habilita las funciones por rol de la siguiente iteración.</p>
-        <label>Correo<input type="email" id="sesion-correo" autocomplete="username" required /></label>
-        <label>Contraseña<input type="password" id="sesion-contrasena" autocomplete="current-password" minlength="8" required /></label>
-        <p class="dialogo__mensaje" id="sesion-mensaje" role="alert"></p>
-        <div class="dialogo__acciones">
-          <button class="boton boton--primario" type="submit" value="entrar">Iniciar sesión</button>
-          <button class="boton" type="submit" value="registrar">Crear cuenta</button>
-          <button class="boton boton--texto" type="button" id="sesion-cerrar">Cancelar</button>
-        </div>
-      </form>
-    </dialog>
   </body>
 </html>

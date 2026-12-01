@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es-MX">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gestión de usuarios · HidroAlerta</title>
+    <link rel="icon" type="image/png" href="/img/hidroalerta-icono.png" />
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/css/cuenta.css" />
+    <script src="/config-entorno.js"></script>
+    <script src="/vendor/supabase-js-2.120.0.umd.js" defer></script>
+    <script src="/js/auth.js" defer></script>
+    <script src="/js/admin-usuarios.js" defer></script>
+  </head>
+  <body class="cuenta-page admin-page">
+    <header class="cuenta-cabecera admin-cabecera">
+      <a class="cuenta-marca" href="/admin-usuarios.html" aria-label="HidroAlerta, gestión de usuarios">
+        <img src="/img/hidroalerta-icono.png" alt="" />
+        <span>HidroAlerta<small>Gestión de usuarios</small></span>
+      </a>
+      <button class="boton boton--claro" id="boton-cerrar-admin" type="button">Cerrar sesión</button>
+    </header>
+
+    <main class="usuarios-contenedor" id="principal">
+      <header class="usuarios-intro">
+        <div>
+          <p class="cuenta-etiqueta">Administración</p>
+          <h1 id="titulo-usuarios">Cuentas de acceso</h1>
+          <p>Crea cuentas de cliente y revisa su acceso a una estación.</p>
+        </div>
+        <img class="admin-marca-secundaria" src="/img/hydra-analytics.png" alt="Hydra Analytics" />
+      </header>
+
+      <section class="resumen-usuarios" aria-label="Resumen de cuentas">
+        <article class="resumen-cuenta"><span>Total de clientes</span><strong id="total-usuarios">—</strong></article>
+        <article class="resumen-cuenta"><span>Habilitadas</span><strong id="habilitadas-usuarios">—</strong></article>
+        <article class="resumen-cuenta"><span>Cambio pendiente</span><strong id="pendientes-usuarios">—</strong></article>
+        <article class="resumen-cuenta"><span>Sin estación</span><strong id="sin-estacion-usuarios">—</strong></article>
+      </section>
+
+      <div class="usuarios-layout">
+        <section class="cuenta-tarjeta admin-panel admin-alta" aria-labelledby="titulo-alta">
+          <div class="admin-panel__titulo">
+            <div>
+              <h2 id="titulo-alta">Crear cuenta</h2>
+              <p>El sistema genera una contraseña temporal de primer acceso.</p>
+            </div>
+          </div>
+          <form id="formulario-usuario" class="usuario-formulario" method="post" novalidate>
+            <label for="usuario-nombre">Nombre</label>
+            <input id="usuario-nombre" name="nombre" type="text" autocomplete="name" required />
+            <label for="usuario-correo">Correo de acceso</label>
+            <input id="usuario-correo" name="correo" type="email" autocomplete="email" required />
+            <p id="mensaje-usuario" class="cuenta-mensaje" role="status" aria-live="polite"></p>
+            <button id="boton-crear-usuario" class="cuenta-boton" type="submit">Crear usuario</button>
+          </form>
+
+          <section id="contrasena-temporal" class="temporal" aria-labelledby="titulo-temporal" hidden>
+            <h3 id="titulo-temporal">Contraseña temporal</h3>
+            <p>Compártela por un canal seguro. Se muestra una sola vez y debe cambiarse al ingresar.</p>
+            <code id="valor-temporal"></code>
+            <button id="copiar-temporal" class="boton" type="button">Copiar una vez</button>
+            <p id="estado-copia" class="cuenta-mensaje" role="status" aria-live="polite"></p>
+          </section>
+        </section>
+
+        <section class="cuenta-tarjeta admin-panel admin-listado" aria-labelledby="titulo-listado">
+          <div class="admin-panel__titulo admin-listado__cabecera">
+            <h2 id="titulo-listado">Usuarios registrados</h2>
+            <p id="estado-listado" class="cuenta-mensaje" role="status" aria-live="polite">Consultando cuentas…</p>
+          </div>
+          <div class="tabla-contenedor">
+            <table>
+              <caption class="solo-lectura">Nombre, correo, dispositivo asignado y estado de acceso de los clientes</caption>
+              <thead><tr><th scope="col">Usuario</th><th scope="col">Correo</th><th scope="col">Estación</th><th scope="col">Acceso</th></tr></thead>
+              <tbody id="filas-usuarios"></tbody>
+            </table>
+            <p id="vacio-usuarios" class="tabla-vacia" hidden>No hay clientes registrados.</p>
+          </div>
+          <p class="nota-estado">El estado describe la configuración de acceso, no si la persona tiene una sesión conectada.</p>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

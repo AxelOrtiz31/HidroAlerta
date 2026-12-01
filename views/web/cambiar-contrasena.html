@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es-MX">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cambiar contraseña · HidroAlerta</title>
+    <link rel="icon" type="image/png" href="/img/hidroalerta-icono.png" />
+    <link rel="stylesheet" href="/css/cuenta.css" />
+    <script src="/config-entorno.js"></script>
+    <script src="/vendor/supabase-js-2.120.0.umd.js" defer></script>
+    <script src="/js/auth.js" defer></script>
+    <script src="/js/cambiar-contrasena.js" defer></script>
+  </head>
+  <body class="cuenta-page">
+    <main class="cuenta-contenedor">
+      <a class="cuenta-marca" href="/" aria-label="HidroAlerta, inicio">
+        <img src="/img/hidroalerta-icono.png" alt="" />HidroAlerta
+      </a>
+      <section class="cuenta-tarjeta" aria-labelledby="titulo">
+        <p class="cuenta-etiqueta">Primer acceso</p>
+        <h1 id="titulo">Crea una contraseña personal</h1>
+        <p>Por seguridad, debes cambiar la contraseña temporal antes de entrar al tablero. Usa al menos 12 caracteres.</p>
+        <form id="formulario-cambio" method="post" novalidate>
+          <label for="nueva-contrasena">Nueva contraseña</label>
+          <input id="nueva-contrasena" type="password" autocomplete="new-password" minlength="12" required />
+          <label for="repetir-contrasena">Confirma la contraseña</label>
+          <input id="repetir-contrasena" type="password" autocomplete="new-password" minlength="12" required />
+          <p id="mensaje-cambio" class="cuenta-mensaje" role="status" aria-live="polite"></p>
+          <a id="acceso-manual" class="cuenta-acceso-manual" href="/" hidden>Ir al inicio de sesión</a>
+          <button id="boton-cambio" class="cuenta-boton" type="submit">Guardar contraseña</button>
+        </form>
+        <button id="cerrar-sesion-cambio" class="cuenta-enlace" type="button">Cerrar sesión</button>
+      </section>
+      <p class="cuenta-pie">Hydra-Analytics</p>
+    </main>
+  </body>
+</html>

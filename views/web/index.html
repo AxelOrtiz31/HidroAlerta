@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Iniciar sesión · HidroAlerta</title>
     <meta name="description" content="Acceso al tablero de monitoreo de HidroAlerta." />
+    <link rel="icon" type="image/png" href="/img/hidroalerta-icono.png" />
     <link rel="stylesheet" href="css/login.css" />
   </head>
   <body class="login">
     <div class="login__grid">
       <section class="login__panel" aria-labelledby="presentacion">
-        <p class="wordmark">HidroAlerta</p>
+        <p class="wordmark"><img class="marca__icono" src="/img/hidroalerta-icono.png" alt="" />HidroAlerta</p>
 
         <div>
           <h1 class="panel__titulo" id="presentacion">Monitoreo de calidad del agua</h1>
@@ -21,35 +22,24 @@
       </section>
 
       <main class="login__form">
-        <form id="formulario-login" data-modo="entrar" novalidate>
+        <form id="formulario-login" method="post" novalidate>
           <h2 id="titulo-form">Iniciar sesión</h2>
           <p class="nota" id="nota-form">Entra con tu cuenta para ver el tablero.</p>
-
-          <label for="nombre" class="solo-registro">Nombre</label>
-          <input id="nombre" name="nombre" type="text" autocomplete="name" class="solo-registro" />
 
           <label for="correo">Correo</label>
           <input id="correo" name="correo" type="email" autocomplete="username" required />
 
           <label for="contrasena">Contraseña</label>
           <div class="campo-clave">
-            <input id="contrasena" name="contrasena" type="password" autocomplete="current-password" minlength="8" required />
+            <input id="contrasena" name="contrasena" type="password" autocomplete="current-password" minlength="12" required />
             <button type="button" class="ver" id="ver-clave" aria-controls="contrasena" aria-pressed="false">Mostrar</button>
           </div>
-
-          <label for="confirmar" class="solo-registro">Confirmar contraseña</label>
-          <input id="confirmar" name="confirmar" type="password" autocomplete="new-password" minlength="8" class="solo-registro" />
 
           <p class="mensaje" id="mensaje" role="alert"></p>
 
           <button class="entrar" id="boton-entrar" type="submit">Iniciar sesión</button>
-
-          <p class="cambio">
-            <span id="cambio-texto">¿No tienes cuenta?</span>
-            <button type="button" class="enlace" id="cambiar-modo">Crear cuenta</button>
-          </p>
         </form>
-        <p class="pie">The Nameless · Universidad Tecnológica de Tulancingo</p>
+        <p class="pie">Hydra-Analytics</p>
       </main>
     </div>
 

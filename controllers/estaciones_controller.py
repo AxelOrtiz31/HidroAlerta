@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import AwareDatetime
 
-from controllers.auth_controller import require_user
+from controllers.cuentas_controller import require_account, verificar_acceso_estacion
 from models.repositorio import (
     obtener_alertas,
     obtener_estacion,
@@ -23,8 +25,9 @@ simulacion = Simulacion(DEVICE_ID)
 @router.get("/{dispositivo_id}/simulacion")
 async def estado_simulacion(
     dispositivo_id: str,
-    _user: dict[str, Any] = Depends(require_user),
+    _user: dict[str, Any] = Depends(require_account),
 ) -> dict[str, Any]:
+    verificar_acceso_estacion(_user, dispositivo_id)
     verificar_estacion_demo(dispositivo_id)
     return simulacion.estado()
 
@@ -32,8 +35,9 @@ async def estado_simulacion(
 @router.post("/{dispositivo_id}/simulacion/iniciar")
 async def iniciar_simulacion(
     dispositivo_id: str,
-    _user: dict[str, Any] = Depends(require_user),
+    _user: dict[str, Any] = Depends(require_account),
 ) -> dict[str, Any]:
+    verificar_acceso_estacion(_user, dispositivo_id)
     verificar_estacion_demo(dispositivo_id)
     return await simulacion.iniciar()
 
@@ -41,8 +45,9 @@ async def iniciar_simulacion(
 @router.post("/{dispositivo_id}/simulacion/detener")
 async def detener_simulacion(
     dispositivo_id: str,
-    _user: dict[str, Any] = Depends(require_user),
+    _user: dict[str, Any] = Depends(require_account),
 ) -> dict[str, Any]:
+    verificar_acceso_estacion(_user, dispositivo_id)
     verificar_estacion_demo(dispositivo_id)
     return await simulacion.detener()
 
@@ -50,8 +55,9 @@ async def detener_simulacion(
 @router.get("/{dispositivo_id}")
 def get_station(
     dispositivo_id: str,
-    _user: dict[str, Any] = Depends(require_user),
+    _user: dict[str, Any] = Depends(require_account),
 ) -> dict[str, Any]:
+    verificar_acceso_estacion(_user, dispositivo_id)
     return obtener_estacion(dispositivo_id)
 
 
@@ -59,15 +65,19 @@ def get_station(
 def get_readings(
     dispositivo_id: str,
     minutos: int = Query(default=5),
-    _user: dict[str, Any] = Depends(require_user),
+    hasta: AwareDatetime | None = Query(default=None),
+    _user: dict[str, Any] = Depends(require_account),
 ) -> list[dict[str, Any]]:
-    return obtener_lecturas(dispositivo_id, minutos)
+    verificar_acceso_estacion(_user, dispositivo_id)
+    return obtener_lecturas(dispositivo_id, minutos, hasta=(hasta or datetime.now(UTC)))
 
 
 @router.get("/{dispositivo_id}/alertas")
 def get_alerts(
     dispositivo_id: str,
     minutos: int = Query(default=5),
-    _user: dict[str, Any] = Depends(require_user),
+    hasta: AwareDatetime | None = Query(default=None),
+    _user: dict[str, Any] = Depends(require_account),
 ) -> list[dict[str, Any]]:
-    return obtener_alertas(dispositivo_id, minutos)
+    verificar_acceso_estacion(_user, dispositivo_id)
+    return obtener_alertas(dispositivo_id, minutos, hasta=(hasta or datetime.now(UTC)))
