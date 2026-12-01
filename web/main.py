@@ -14,18 +14,14 @@ app = FastAPI(title="HidroAlerta")
 app.include_router(router_config)
 
 # Solo carpetas publicas: nunca montes toda la carpeta del proyecto
-for carpeta in ("css", "js", "vendor", "img"):
+for carpeta in ("css", "js", "vendor", "img", "fonts", "interfaces"):
     ruta = BASE / carpeta
     if ruta.is_dir():
-        app.mount(f"/{carpeta}", StaticFiles(directory=ruta), name=carpeta)
+        app.mount(f"/{carpeta}", StaticFiles(directory=ruta, html=True), name=carpeta)
 
 
+# Pagina inicial: el login
 @app.get("/", include_in_schema=False)
 @app.get("/index.html", include_in_schema=False)
 def login() -> FileResponse:
     return FileResponse(BASE / "index.html")
-
-
-@app.get("/dashboard.html", include_in_schema=False)
-def dashboard() -> FileResponse:
-    return FileResponse(BASE / "dashboard.html")

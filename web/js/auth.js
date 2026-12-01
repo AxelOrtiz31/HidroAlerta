@@ -1,18 +1,17 @@
 // Cliente de Supabase y utilidades de sesion, compartidas por el login y el dashboard.
-// Debe cargarse DESPUES de vendor/supabase-js-*.umd.js
+// Orden de carga: vendor/supabase-js, config-entorno.js, auth.js
 (function () {
-  // La URL y la clave publica llegan desde /config-entorno.js (FastAPI + .env).
-  // Esa pagina debe cargarse ANTES que este archivo.
   const cfg = window.HIDROALERTA_CONFIG || {};
   const SUPABASE_URL = cfg.supabaseUrl;
   const SUPABASE_KEY = cfg.supabasePublishableKey;
 
-  if (!SUPABASE_URL || !SUPABASE_KEY) {
-    console.error('Falta SUPABASE_URL o SUPABASE_PUBLISHABLE_KEY en el archivo .env');
-  }
+  const PAGINA_LOGIN = '/';
+  const PAGINA_DASHBOARD = '/interfaces/dashboard.html'; // cambia dashboard.html por el nombre real de tu archivo en interfaces/
 
-  const PAGINA_LOGIN = 'index.html';
-  const PAGINA_DASHBOARD = 'dashboard.html'; // el nombre al que renombres tu index actual
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
+    console.error('HidroAlerta: falta SUPABASE_URL o SUPABASE_PUBLISHABLE_KEY (revisa el .env y reinicia el servidor).');
+    return; // window.HidroAuth queda sin definir; el login lo avisa en pantalla
+  }
 
   const cliente = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true },

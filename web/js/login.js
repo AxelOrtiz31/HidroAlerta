@@ -1,4 +1,4 @@
-(async function () {
+(function () {
   const A = window.HidroAuth;
   const form = document.getElementById('formulario-login');
   const nombre = document.getElementById('nombre');
@@ -9,12 +9,6 @@
   const boton = document.getElementById('boton-entrar');
   const ver = document.getElementById('ver-clave');
   const cambiar = document.getElementById('cambiar-modo');
-
-  // Si ya hay una sesion valida, pasa directo al dashboard
-  if (await A.usuario()) {
-    location.replace(A.PAGINA_DASHBOARD);
-    return;
-  }
 
   const TEXTOS = {
     entrar: {
@@ -50,6 +44,7 @@
     mensaje.classList.remove('mensaje--ok');
   }
 
+  // Estos controles no dependen de Supabase: se activan siempre, primero.
   cambiar.addEventListener('click', () => {
     poner(form.dataset.modo === 'entrar' ? 'registro' : 'entrar');
   });
@@ -60,6 +55,22 @@
     ver.textContent = oculto ? 'Ocultar' : 'Mostrar';
     ver.setAttribute('aria-pressed', String(oculto));
   });
+
+  poner('entrar');
+
+  // Evita que el formulario se envie por el navegador (recarga de pagina)
+  form.addEventListener('submit', (e) => e.preventDefault());
+
+  if (!A) {
+    mensaje.textContent = 'Falta la configuración de Supabase. Revisa el archivo .env y reinicia el servidor.';
+    boton.disabled = true;
+    return;
+  }
+
+  // Si ya hay una sesion valida, pasa directo al dashboard (sin bloquear el formulario)
+  A.usuario().then((user) => {
+    if (user) location.replace(A.PAGINA_DASHBOARD);
+  }).catch(() => {});
 
   function traducir(error) {
     const texto = (error.message || '').toLowerCase();
@@ -139,8 +150,7 @@
     liberar();
   }
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  form.addEventListener('submit', async () => {
     mensaje.textContent = '';
     mensaje.classList.remove('mensaje--ok');
 
@@ -152,9 +162,13 @@
     boton.disabled = true;
     boton.textContent = form.dataset.modo === 'registro' ? 'Creando cuenta…' : 'Entrando…';
 
-    if (form.dataset.modo === 'registro') await registrar();
-    else await iniciarSesion();
+    try {
+      if (form.dataset.modo === 'registro') await registrar();
+      else await iniciarSesion();
+    } catch (err) {
+      console.error(err);
+      mensaje.textContent = 'Ocurrió un error inesperado. Inténtalo de nuevo.';
+      liberar();
+    }
   });
-
-  poner('entrar');
 })();
