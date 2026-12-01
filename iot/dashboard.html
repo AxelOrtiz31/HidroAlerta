@@ -402,7 +402,8 @@ const Controlador = {
         Vista.estado(`La ESP32 reporta un fallo: ${c.detalle_esp32 || 'sin detalle'}. Las muestras se omiten hasta que se recupere.`, true);
       } else if (c.conectado){
         Vista.chip('chipFuente', 'Fuente: HTTP · ESP32 activa', 'ok');
-        Vista.estado('Recibiendo lecturas por HTTP con el contrato HidroAlerta (POST /api/v1/lecturas).');
+        Vista.estado('Recibiendo lecturas por HTTP con el contrato HidroAlerta (POST /api/v1/lecturas). '
+          + (c.modelo_ml ? `Modelo ML: ${c.modelo_ml}.` : 'Modelo ML: sustituto (instala analitica/requirements.txt).'));
       } else {
         Vista.chip('chipFuente', 'Fuente: HTTP · esperando ESP32', 'bad');
         Vista.estado('Esperando a la ESP32: arranca Wokwi con BACKEND_URL apuntando a este servidor, o corre simulador/simulador.py.');

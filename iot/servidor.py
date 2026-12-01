@@ -15,6 +15,7 @@ Solo usa la librería estándar de Python (paho-mqtt únicamente para la fuente 
 """
 import argparse
 import csv
+import sys
 import io
 import json
 import math
@@ -26,6 +27,8 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+sys.path.insert(1, str(Path(__file__).resolve().parent.parent))   # raíz del repo: permite importar analitica/
 
 import modelo
 from contrato import Contrato, ErrorContrato
@@ -102,6 +105,7 @@ class Estado:
             "broker": modelo.BROKER,
             "tema": modelo.TEMA,
             "estado_esp32": contrato_v1.estado_dispositivo("esp32-01"),
+            "modelo_ml": contrato_v1.detector.version if contrato_v1.detector else None,
             "detalle_esp32": contrato_v1.dispositivos["esp32-01"]["detalle"],
             "umbrales": {
                 "ph": list(lim["ph"]), "ec": list(lim["ec"]), "turb": list(lim["turb"]),
@@ -199,11 +203,16 @@ class Estado:
         self.publicar("limpiar", {})
 
     # ---------- procesamiento de lecturas ----------
-    @staticmethod
-    def preparar(lectura):
+    def preparar(self, lectura):
         d = asdict(lectura)
         d["nivel"] = round(lectura.nivel_pct, 1)
         d["alertas"] = evaluar(lectura)           # <- las alertas las decide modelo.py (Python)
+        detector = contrato_v1.detector
+        if self.nombre == "wokwi_http" and detector:   # el modelo aprendió el perfil de HidroAlerta
+            clase, puntaje = detector.clasificar(lectura.ph, lectura.ec, lectura.turb)
+            d["clase_ml"] = clase
+            if clase == "atipica":
+                d["alertas"]["ml"] = f"Combinación atípica según el modelo ML (puntaje {puntaje})"
         return d
 
     def bucle(self):
@@ -406,16 +415,45 @@ class Manejador(BaseHTTPRequestHandler):
         self._json(200, {"ok": True, "config": estado.config()})
 
 
+def cargar_modelo_ml():
+    """Carga el Isolation Forest de analitica/modelo/ (lo entrena si aún no existe)."""
+    try:
+        from analitica.detector import Detector
+        from analitica.entrenar import asegurar_modelo
+    except ModuleNotFoundError:
+        return "sin scikit-learn, se usa el sustituto (pip install -r analitica/requirements.txt)"
+    try:
+        nuevo = asegurar_modelo()
+    except Exception as e:
+        return f"no se pudo entrenar ({e}); se usa el sustituto"
+    contrato_v1.detector = Detector.cargar()
+    if contrato_v1.detector is None:
+        return "no se pudo cargar; se usa el sustituto"
+    return f"{contrato_v1.detector.version}" + (" (recién entrenado con el histórico sintético)" if nuevo else "")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Servidor del monitoreo de agua (Python + web + Wokwi)")
     ap.add_argument("--puerto", type=int, default=8000)
     ap.add_argument("--fuente", choices=["simulador", "mqtt", "wokwi_http"], default="simulador")
     ap.add_argument("--token", default="token-demo-cambiar", help="DEVICE_TOKEN del contrato HidroAlerta")
     ap.add_argument("--fallar", type=int, default=0, help="responder 503 cada N POST /api/v1/lecturas (prueba)")
+    ap.add_argument("--firestore", action="store_true",
+                    help="guardar lecturas, alertas y estado en Firestore (estructura del contrato)")
     ap.add_argument("--host", action="append", default=[],
                     help="nombre de host extra permitido (si usas otro proxy o túnel)")
     args = ap.parse_args()
     contrato_v1.token, contrato_v1.fallar = args.token, args.fallar
+    aviso_ml = cargar_modelo_ml()
+    aviso_fs = "apagado (usa --firestore para guardar)"
+    if args.firestore:
+        from analitica import firestore_datos as fs
+        try:
+            contrato_v1.almacen = fs.cliente()
+            fs.precargar(contrato_v1.almacen)
+        except Exception as e:
+            raise SystemExit(f"No se pudo conectar a Firestore: {e}")
+        aviso_fs = f"{fs.descripcion_conexion()} -> dispositivos/{fs.DISPOSITIVO_ID}/lecturas y /alertas"
 
     # GitHub Codespaces: la página llega con un nombre como <codespace>-8000.app.github.dev
     codespace = os.environ.get("CODESPACE_NAME")
@@ -442,6 +480,8 @@ def main():
     print(f"  Fuente inicial: {args.fuente} (cámbiala desde la página)")
     print(f"  MQTT: {modelo.BROKER}  tema: {modelo.TEMA}")
     print(f"  HTTP (contrato HidroAlerta): /api/v1   token: {args.token}")
+    print(f"  Modelo ML: {aviso_ml}")
+    print(f"  Firestore: {aviso_fs}")
     if url_publica:
         print(f"  BACKEND_URL para Wokwi (puerto en Public): https://{url_publica}/api/v1")
     if estado.error:
