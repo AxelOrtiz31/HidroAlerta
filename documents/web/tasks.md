@@ -21,3 +21,7 @@ Resultado documental de WEB-5 (contrato v1): se cotejaron los nombres de las con
 El control por API guardó muestras en Supabase al encender y dejó de generar muestras al apagar. La prueba sustituyó la sesión para consultar los datos de la demo. Queda pendiente repetirla desde el tablero con inicio de sesión real y confirmar la entrega de eventos Realtime.
 
 Se verificaron en Node los textos y las acciones de encendido y apagado. La revisión del HTML confirmó que se retiró el panel de pruebas y que las referencias del tablero apuntan a elementos presentes.
+
+- [ ] **WEB-7 · Web 1 · RF-01, RF-06, RF-13.** Aplicar la paleta de HidroAlerta al acceso y al tablero. Revisar en móvil y escritorio la lectura de etiquetas, métricas y alertas, el foco de teclado y el contraste de las acciones.
+
+Se verificaron los cinco colores en ambas hojas de estilo, el contraste de los textos base y del botón principal, y las referencias del HTML y los recursos locales. Queda pendiente la revisión visual en navegador.

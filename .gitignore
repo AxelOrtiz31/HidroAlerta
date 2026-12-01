@@ -17,8 +17,7 @@ secrets.h
 wokwi-private.toml
 
 # Python y analítica
-.venv/
-venv/
+
 __pycache__/
 *.py[cod]
 .pytest_cache/
