@@ -20,11 +20,14 @@ class LecturaEntrada(BaseModel):
     ph: Annotated[Magnitud, Field(le=14)]
     conductividad_us_cm: Magnitud
     turbidez_ntu: Magnitud
+    distancia_cm: Annotated[Magnitud, Field(le=400)] | None = None
 
-    @field_validator("ph", "conductividad_us_cm", "turbidez_ntu", mode="before")
+    @field_validator("ph", "conductividad_us_cm", "turbidez_ntu", "distancia_cm", mode="before")
     @classmethod
     def validar_tipo_numerico(cls, valor):
-        if isinstance(valor, bool) or not isinstance(valor, (float, int, Decimal)):
+        if valor is not None and (
+            isinstance(valor, bool) or not isinstance(valor, (float, int, Decimal))
+        ):
             raise ValueError("Debe ser un número.")
         return valor
 
@@ -40,10 +43,10 @@ class LecturaEntrada(BaseModel):
     def fecha_en_utc(cls, valor: datetime) -> datetime:
         return valor.astimezone(UTC)
 
-    @field_validator("ph", "conductividad_us_cm", "turbidez_ntu")
+    @field_validator("ph", "conductividad_us_cm", "turbidez_ntu", "distancia_cm")
     @classmethod
-    def normalizar_magnitud(cls, valor: Decimal) -> Decimal:
-        return valor.quantize(PRECISION, rounding=ROUND_HALF_UP)
+    def normalizar_magnitud(cls, valor: Decimal | None) -> Decimal | None:
+        return None if valor is None else valor.quantize(PRECISION, rounding=ROUND_HALF_UP)
 
 
 class EstadoEntrada(BaseModel):

@@ -113,8 +113,11 @@ function pintarIndicadores() {
     const tarjeta = document.querySelector(`.indicador[data-campo="${indicador.campo}"]`);
     const valor = lectura?.[indicador.campo];
     const hayValor = typeof valor === "number" && Number.isFinite(valor);
+    const fuera = indicador.campo === "nivel_cm"
+      ? hayValor && valor >= config.limitesDemo.nivel_cm.max
+      : lectura?.fuera_de_rango?.includes(indicador.campo);
     tarjeta.dataset.vacio = String(!hayValor);
-    tarjeta.dataset.fuera = String(Boolean(lectura?.fuera_de_rango?.includes(indicador.campo)));
+    tarjeta.dataset.fuera = String(Boolean(fuera));
     const unidad = indicador.unidad === "adimensional" ? "" : `<small>${indicador.unidad}</small>`;
     tarjeta.querySelector(".indicador__valor").innerHTML = hayValor
       ? `<span class="valor">${fmtNumero(valor, indicador.decimales)}</span>${unidad}`
@@ -147,11 +150,13 @@ function pintarTendencias() {
   pintarPct(r.atipicas, "kpi-atipicas", "kpi-atipicas-fraccion", "lecturas evaluadas", sinEvaluaciones);
   $("kpi-alertas").textContent = String(r.pendientes.length);
   $("kpi-lecturas").textContent = String(r.lecturasEnVentana);
+  $("grafica-nivel-vacio").hidden = datos.lecturas.some((lectura) => Number.isFinite(lectura.nivel_cm));
 
   if (graficas) {
     const fin = datos.hasta ? Date.parse(datos.hasta) : ahora();
     huecos = graficas.actualizar(datos.lecturas, fin - datos.minutos * 60_000, fin);
-    const totalHuecos = Math.max(0, ...Object.values(huecos));
+    const totalHuecos = Math.max(0, ...Object.entries(huecos)
+      .filter(([campo]) => campo !== "nivel_cm").map(([, cantidad]) => cantidad));
     $("kpi-huecos").textContent =
       r.lecturasEnVentana === 0 ? `ventana de ${datos.minutos} min` : `${totalHuecos} ${totalHuecos === 1 ? "hueco" : "huecos"} > 7,5 s · ventana de ${datos.minutos} min`;
   }
@@ -184,7 +189,9 @@ function pintarAlertas(alertas) {
       const meta = document.createElement("p");
       meta.className = "alerta__meta";
       const est = a.estado === "pendiente" ? "Pendiente" : a.estado;
-      meta.textContent = `Indicadores: ${(a.indicadores || []).join(", ") || "—"} · Estado: ${est} · Lectura ${a.lectura_id}`;
+      const indicadores = (a.indicadores || []).map((campo) =>
+        INDICADORES.find((indicador) => indicador.campo === campo)?.titulo ?? campo);
+      meta.textContent = `Indicadores: ${indicadores.join(", ") || "—"} · Estado: ${est} · Lectura ${a.lectura_id}`;
       li.append(prioridad, cabecera, motivos, meta);
       return li;
     }),
@@ -234,7 +241,8 @@ function pintarReloj() {
       : "Sin datos";
 
   for (const tarjeta of document.querySelectorAll(".indicador")) {
-    tarjeta.querySelector(".indicador__meta").textContent = captura
+    const nivelSinDato = tarjeta.dataset.campo === "nivel_cm" && tarjeta.dataset.vacio === "true";
+    tarjeta.querySelector(".indicador__meta").textContent = captura && !nivelSinDato
       ? `Captura ${hora(captura)} · ${hace(antiguedadSegundos(captura, t))}`
       : "—";
   }

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>HidroAlerta · Estación simulada</title>
-    <meta name="description" content="Tablero de vigilancia de calidad del agua de un canal de riego simulado (pH, conductividad y turbidez)." />
+    <meta name="description" content="Tablero de vigilancia del nivel y la calidad del agua de un canal de riego simulado." />
     <link rel="icon" type="image/png" href="/img/hidroalerta-icono.png" />
     <link rel="stylesheet" href="../css/style.css" />
     <link rel="stylesheet" href="../css/ventana.css" />
@@ -48,7 +48,7 @@
     </div>
 
     <main class="contenido">
-      <!-- WEB 1 · Fuente, estado y tres tarjetas (RF-03, RF-04, RF-06, RF-13, RF-19) -->
+      <!-- WEB 1 · Fuente, estado y mediciones (RF-03, RF-04, RF-06, RF-13, RF-19) -->
       <section class="bloque" aria-labelledby="titulo-web1">
         <h2 id="titulo-web1" class="bloque__titulo">Fuente y estación</h2>
         <div class="rejilla rejilla--dos">
@@ -105,6 +105,13 @@
             <p class="indicador__meta"><span class="hora">—</span></p>
             <p class="indicador__rango">Rango de demo 0–10 NTU</p>
           </article>
+          <article class="tarjeta indicador" data-campo="nivel_cm">
+            <p class="tarjeta__etiqueta">Nivel del agua <span class="unidad">cm</span></p>
+            <p class="indicador__valor"><span class="valor">Sin datos</span></p>
+            <p class="indicador__alerta">Nivel alto</p>
+            <p class="indicador__meta"><span class="hora">—</span></p>
+            <p class="indicador__rango">Alerta de demo desde 150 cm</p>
+          </article>
         </div>
         <p class="nota" id="nota-clasificacion"></p>
       </section>
@@ -157,8 +164,13 @@
           <figure class="tarjeta grafica"><figcaption>pH</figcaption><div class="grafica__lienzo"><canvas id="grafica-ph" aria-label="Tendencia de pH"></canvas></div></figure>
           <figure class="tarjeta grafica"><figcaption>Conductividad (µS/cm)</figcaption><div class="grafica__lienzo"><canvas id="grafica-conductividad_us_cm" aria-label="Tendencia de conductividad"></canvas></div></figure>
           <figure class="tarjeta grafica"><figcaption>Turbidez (NTU)</figcaption><div class="grafica__lienzo"><canvas id="grafica-turbidez_ntu" aria-label="Tendencia de turbidez"></canvas></div></figure>
+          <figure class="tarjeta grafica">
+            <figcaption>Nivel del agua (cm)</figcaption>
+            <div class="grafica__lienzo"><canvas id="grafica-nivel_cm" aria-label="Tendencia del nivel del agua"></canvas></div>
+            <p class="vacio" id="grafica-nivel-vacio" hidden>Sin mediciones de nivel en el periodo.</p>
+          </figure>
         </div>
-        <p class="nota">La línea se interrumpe cuando dos muestras distan más de 7,5 s. Las líneas punteadas ámbar marcan los límites del perfil sintético de la demo.</p>
+        <p class="nota">La línea se interrumpe si faltan datos de nivel o si dos muestras distan más de 7,5 s. Las líneas punteadas ámbar marcan los umbrales de la demo.</p>
 
         <article class="tarjeta" aria-labelledby="titulo-alertas">
           <p class="tarjeta__etiqueta" id="titulo-alertas">Detalle de alertas del periodo</p>

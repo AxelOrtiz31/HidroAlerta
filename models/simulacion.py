@@ -26,15 +26,15 @@ INTERVALO = 5
 CAPACIDAD_COLA = 60
 LIMITES_FISICOS = {"ph": (0, 14), "cond": (0, 2000), "turb": (0, 100), "dist": (2, 400)}
 MUESTRAS_DEMO = (
-    # pH, conductividad (µS/cm), turbidez (NTU).
-    (7.00, 600.0, 4.0),
-    (7.03, 612.0, 4.2),
-    (6.98, 591.0, 3.8),
-    (7.90, 895.0, 0.1),  # Combinación atípica dentro del perfil.
-    (7.01, 605.0, 4.1),
-    (7.60, 800.0, 18.0),  # Aumento de turbidez y recuperación gradual.
-    (7.50, 760.0, 13.0),
-    (7.01, 604.0, 4.0),
+    # pH, conductividad (µS/cm), turbidez (NTU), distancia a la superficie (cm).
+    (7.00, 600.0, 4.0, 120.0),
+    (7.03, 612.0, 4.2, 119.0),
+    (6.98, 591.0, 3.8, 121.0),
+    (7.90, 895.0, 0.1, 120.0),  # Combinación atípica dentro del perfil.
+    (7.01, 605.0, 4.1, 120.0),
+    (7.60, 800.0, 18.0, 80.0),  # Crecida rápida con aumento de turbidez.
+    (7.50, 760.0, 13.0, 45.0),  # Nivel superior al umbral de la demo.
+    (7.01, 604.0, 4.0, 120.0),
 )
 
 
@@ -84,7 +84,9 @@ class Simulacion:
                     self._ultimo_contacto = None
             return self.estado()
 
-    def _capturar(self, ph: float, conductividad_us_cm: float, turbidez_ntu: float) -> LecturaEntrada:
+    def _capturar(
+        self, ph: float, conductividad_us_cm: float, turbidez_ntu: float, distancia_cm: float
+    ) -> LecturaEntrada:
         return LecturaEntrada(
             dispositivo_id=self.dispositivo_id,
             lectura_id=f"sim-{uuid4().hex}",
@@ -92,6 +94,7 @@ class Simulacion:
             ph=ph,
             conductividad_us_cm=conductividad_us_cm,
             turbidez_ntu=turbidez_ntu,
+            distancia_cm=distancia_cm,
         )
 
     def _guardar(self, lectura: LecturaEntrada) -> None:
@@ -100,7 +103,7 @@ class Simulacion:
         )
         guardar_lectura(lectura)
 
-    async def _monitorear(self, muestras: Iterator[tuple[float, float, float]]) -> None:
+    async def _monitorear(self, muestras: Iterator[tuple[float, float, float, float]]) -> None:
         pendiente = None
         while not self._detener.is_set():
             try:

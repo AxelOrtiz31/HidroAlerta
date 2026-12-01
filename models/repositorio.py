@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import psycopg
@@ -14,6 +15,11 @@ from models.contrato import evaluar_lectura_completa
 from models.database import conectar, row_dict
 from models.esquemas import EstadoEntrada, LecturaEntrada
 from models.settings import DEVICE_ID
+
+ALTURA_SENSOR_CM = Decimal(200)
+NIVEL_ALTO_CM = Decimal(150)
+SUBIDA_RAPIDA_CM = Decimal(30)
+VENTANA_SUBIDA = timedelta(seconds=60)
 
 _detector_ml: DetectorML | None = None
 _detector_inicializado: bool = False
@@ -47,6 +53,51 @@ def validar_ventana(minutos: int) -> int:
     return minutos
 
 
+def _nivel_cm(distancia_cm: Decimal | None) -> Decimal | None:
+    if distancia_cm is None or not 0 <= distancia_cm <= ALTURA_SENSOR_CM:
+        return None
+    return ALTURA_SENSOR_CM - distancia_cm
+
+
+def _lectura_json(cursor: psycopg.Cursor[Any], record: tuple[Any, ...]) -> dict[str, Any]:
+    lectura = row_dict(cursor, record)
+    distancia = lectura["distancia_cm"]
+    nivel = _nivel_cm(Decimal(str(distancia))) if distancia is not None else None
+    lectura["nivel_cm"] = float(nivel) if nivel is not None else None
+    return lectura
+
+
+def _motivos_nivel(
+    cursor: psycopg.Cursor[Any], lectura: LecturaEntrada, *, turbidez_alta: bool
+) -> list[str]:
+    nivel = _nivel_cm(lectura.distancia_cm)
+    if nivel is None:
+        return []
+
+    motivos = []
+    if nivel >= NIVEL_ALTO_CM:
+        motivos.append(f"Nivel alto: {nivel:g} cm (umbral de demo: {NIVEL_ALTO_CM:g} cm).")
+
+    cursor.execute(
+        """
+        SELECT distancia_cm FROM public.lecturas
+        WHERE dispositivo_id = %s AND capturada_en >= %s AND capturada_en < %s
+          AND distancia_cm BETWEEN 0 AND %s
+        ORDER BY capturada_en DESC, lectura_id DESC LIMIT 1
+        """,
+        (lectura.dispositivo_id, lectura.capturada_en - VENTANA_SUBIDA, lectura.capturada_en, ALTURA_SENSOR_CM),
+    )
+    anterior = cursor.fetchone()
+    if anterior is None:
+        return motivos
+    subida_cm = nivel - (ALTURA_SENSOR_CM - anterior[0])
+    if subida_cm >= SUBIDA_RAPIDA_CM:
+        motivos.append(f"Subida rápida: {subida_cm:g} cm respecto a una lectura de los últimos 60 s.")
+        if turbidez_alta:
+            motivos.append("Posible crecida con sedimentos.")
+    return motivos
+
+
 def guardar_lectura(lectura: LecturaEntrada) -> tuple[int, dict[str, str]]:
     """Evalúa reglas + Isolation Forest y guarda lectura y alerta en una sola transacción."""
     clave = (lectura.dispositivo_id, lectura.lectura_id)
@@ -55,6 +106,7 @@ def guardar_lectura(lectura: LecturaEntrada) -> tuple[int, dict[str, str]]:
         lectura.ph,
         lectura.conductividad_us_cm,
         lectura.turbidez_ntu,
+        lectura.distancia_cm,
     )
     evaluacion = evaluar_lectura_completa(
         lectura.ph,
@@ -65,8 +117,9 @@ def guardar_lectura(lectura: LecturaEntrada) -> tuple[int, dict[str, str]]:
 
     try:
         with conectar() as conn, conn.cursor() as cursor:
+            # Serializa la evaluación de subidas por dispositivo sin bloquear sus claves foráneas.
             cursor.execute(
-                "SELECT fuente_id FROM public.dispositivos WHERE dispositivo_id = %s FOR SHARE",
+                "SELECT fuente_id FROM public.dispositivos WHERE dispositivo_id = %s FOR NO KEY UPDATE",
                 (lectura.dispositivo_id,),
             )
             dispositivo = cursor.fetchone()
@@ -77,9 +130,9 @@ def guardar_lectura(lectura: LecturaEntrada) -> tuple[int, dict[str, str]]:
                 """
                 INSERT INTO public.lecturas (
                     dispositivo_id, lectura_id, fuente_id, capturada_en,
-                    ph, conductividad_us_cm, turbidez_ntu, fuera_de_rango,
+                    ph, conductividad_us_cm, turbidez_ntu, distancia_cm, fuera_de_rango,
                     clase_ml, version_perfil, version_modelo
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (dispositivo_id, lectura_id) DO NOTHING
                 RETURNING lectura_id
                 """,
@@ -97,7 +150,7 @@ def guardar_lectura(lectura: LecturaEntrada) -> tuple[int, dict[str, str]]:
             if not creada:
                 cursor.execute(
                     """
-                    SELECT capturada_en, ph, conductividad_us_cm, turbidez_ntu
+                    SELECT capturada_en, ph, conductividad_us_cm, turbidez_ntu, distancia_cm
                     FROM public.lecturas WHERE dispositivo_id = %s AND lectura_id = %s
                     """,
                     clave,
@@ -107,7 +160,17 @@ def guardar_lectura(lectura: LecturaEntrada) -> tuple[int, dict[str, str]]:
                         status_code=409,
                         detail="El identificador tiene contenido distinto.",
                     )
-            elif evaluacion["requiere_alerta"]:
+            else:
+                motivos_nivel = _motivos_nivel(
+                    cursor, lectura, turbidez_alta="turbidez_ntu" in evaluacion["fuera_de_rango"]
+                )
+                if motivos_nivel:
+                    evaluacion["requiere_alerta"] = True
+                    evaluacion["prioridad_alerta"] = "alta"
+                    evaluacion["motivos"].extend(motivos_nivel)
+                    evaluacion["indicadores_alerta"].append("nivel_cm")
+
+            if creada and evaluacion["requiere_alerta"]:
                 cursor.execute(
                     """
                     INSERT INTO public.alertas (
@@ -222,7 +285,7 @@ def obtener_estacion(dispositivo_id: str) -> dict[str, Any]:
         cursor.execute(
             """
             SELECT dispositivo_id, lectura_id, fuente_id, capturada_en, recibida_en,
-                   ph, conductividad_us_cm, turbidez_ntu, fuera_de_rango,
+                   ph, conductividad_us_cm, turbidez_ntu, distancia_cm, fuera_de_rango,
                    clase_ml, version_perfil, version_modelo
             FROM public.lecturas WHERE dispositivo_id = %s
             ORDER BY capturada_en DESC LIMIT 1
@@ -230,7 +293,7 @@ def obtener_estacion(dispositivo_id: str) -> dict[str, Any]:
             (dispositivo_id,),
         )
         record = cursor.fetchone()
-        estacion["ultima_lectura"] = row_dict(cursor, record) if record else None
+        estacion["ultima_lectura"] = _lectura_json(cursor, record) if record else None
         return estacion
 
 
@@ -248,7 +311,7 @@ def obtener_lecturas(
         cursor.execute(
             """
             SELECT dispositivo_id, lectura_id, fuente_id, capturada_en, recibida_en,
-                   ph, conductividad_us_cm, turbidez_ntu, fuera_de_rango,
+                   ph, conductividad_us_cm, turbidez_ntu, distancia_cm, fuera_de_rango,
                    clase_ml, version_perfil, version_modelo
             FROM public.lecturas
             WHERE dispositivo_id = %s AND capturada_en >= %s AND capturada_en <= %s
@@ -256,7 +319,7 @@ def obtener_lecturas(
             """,
             (dispositivo_id, fin - timedelta(minutes=ventana), fin),
         )
-        return [row_dict(cursor, record) for record in cursor.fetchall()]
+        return [_lectura_json(cursor, record) for record in cursor.fetchall()]
 
 
 def obtener_alertas(

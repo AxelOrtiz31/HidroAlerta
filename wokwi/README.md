@@ -108,7 +108,7 @@ En el monitor serie: `h` ayuda, `e` estado, `l` llenar la cola con 61 muestras.
  "ph":7.1,"conductividad_us_cm":600,"turbidez_ntu":4,"distancia_cm":120}
 ```
 
-`distancia_cm` es un campo **opcional extra**, para el nivel del agua. El contrato común no lo incluye. Si el backend del equipo no lo conoce, lo ignora, pero hay que proponerlo en `docs/contrato-datos.md` antes de usarlo en el tablero web.
+`distancia_cm` es un campo opcional del contrato común. En el tablero principal, una distancia de 120 cm equivale a 80 cm de nivel. Cambia el atributo de distancia del HC-SR04 para simular una crecida. El tablero calcula el nivel a partir de una altura fija de 200 cm para la estación de demo.
 
 | Respuesta | Cuándo | La ESP32... |
 |---|---|---|
