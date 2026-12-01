@@ -1,0 +1,88 @@
+:root {
+  --profundo: #0b3c49;
+  --mar: #14707a;
+  --mar-osc: #0f5a62;
+  --espuma: #eef5f3;
+  --tinta: #12262b;
+  --suave: #4c6469;
+  --borde: #bfd3cf;
+  --error: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --espuma: #0f1c1f; --tinta: #e6f0ee; --suave: #9db7b3; --borde: #2c4448; --mar: #2a9aa5; --mar-osc: #35b0bb; --error: #ff8a80; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body.login {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--tinta);
+  background: var(--espuma);
+}
+.login__grid { min-height: 100%; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); }
+
+.login__panel {
+  background: var(--profundo);
+  color: #e7f3f1;
+  padding: clamp(24px, 5vw, 64px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 48px;
+}
+.marca { display: flex; align-items: center; gap: 12px; }
+.wordmark { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.panel__titulo { margin: 0 0 16px; max-width: 16ch; font-size: clamp(1.9rem, 3.6vw, 3rem); line-height: 1.1; font-weight: 650; }
+.panel__texto { margin: 0; max-width: 46ch; line-height: 1.55; color: #b7d3cf; }
+
+.escala { margin: 0; max-width: 460px; }
+.escala__barra {
+  position: relative; height: 12px; border-radius: 6px;
+  background: linear-gradient(90deg, #d7301f, #fc8d59, #fee08b, #a6d96a, #1a9850, #41b6c4, #3b5ba5, #6a3d9a);
+}
+.escala__marca {
+  position: absolute; top: -6px; width: 4px; height: 24px; margin-left: -2px;
+  background: #fff; border-radius: 2px; box-shadow: 0 0 0 2px var(--profundo);
+}
+.escala__numeros { display: flex; justify-content: space-between; margin-top: 8px; font-size: .85rem; color: #b7d3cf; }
+.escala figcaption { margin-top: 6px; font-size: .85rem; color: #8fb3ae; }
+
+.login__form { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 32px 24px; gap: 32px; }
+form { width: 100%; max-width: 380px; display: grid; gap: 8px; }
+h2 { margin: 0; font-size: 1.6rem; }
+.nota { margin: 0 0 12px; color: var(--suave); line-height: 1.45; }
+label { margin-top: 8px; font-weight: 600; font-size: .95rem; }
+input {
+  width: 100%; height: 44px; padding: 0 12px; font: inherit; color: inherit;
+  background: transparent; border: 1px solid var(--borde); border-radius: 6px;
+}
+input:focus-visible, button:focus-visible { outline: 3px solid var(--mar); outline-offset: 2px; }
+.campo-clave { position: relative; }
+.campo-clave input { padding-right: 84px; }
+.ver {
+  position: absolute; top: 4px; right: 4px; height: 36px; padding: 0 10px;
+  font: inherit; font-size: .9rem; color: var(--mar); background: transparent; border: 0; border-radius: 4px; cursor: pointer;
+}
+.mensaje { min-height: 1.4em; margin: 8px 0 0; color: var(--error); font-size: .95rem; }
+.entrar {
+  height: 46px; font: inherit; font-weight: 650; color: #fff; background: var(--mar);
+  border: 0; border-radius: 6px; cursor: pointer;
+}
+.entrar:hover { background: var(--mar-osc); }
+.entrar:disabled { opacity: .65; cursor: progress; }
+.pie { margin: 0; font-size: .8rem; color: var(--suave); }
+
+@media (max-width: 820px) {
+  .login__grid { grid-template-columns: 1fr; }
+  .login__panel { gap: 24px; }
+  .panel__texto { display: none; }
+}
+
+/* Registro */
+form[data-modo="entrar"] .solo-registro { display: none; }
+.mensaje--ok { color: var(--mar); }
+.cambio { margin: 12px 0 0; text-align: center; color: var(--suave); font-size: .95rem; }
+.enlace {
+  font: inherit; color: var(--mar); background: transparent; border: 0; padding: 4px;
+  text-decoration: underline; cursor: pointer;
+}
