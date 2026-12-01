@@ -421,7 +421,7 @@ def cargar_modelo_ml():
         from analitica.detector import Detector
         from analitica.entrenar import asegurar_modelo
     except ModuleNotFoundError:
-        return "sin scikit-learn, se usa el sustituto (pip install -r analitica/requirements.txt)"
+        return "módulos de analítica no disponibles; se usa el evaluador de reglas"
     try:
         nuevo = asegurar_modelo()
     except Exception as e:
