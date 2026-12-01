@@ -1,15 +1,20 @@
 // Cliente de Supabase y utilidades de sesion, compartidas por el login y el dashboard.
 // Debe cargarse DESPUES de vendor/supabase-js-*.umd.js
 (function () {
-  // Usa los mismos valores que ya tienes en config-entorno.js / js/config.js.
-  // La anon key es publica; NUNCA pongas aqui la service role key.
-  const SUPABASE_URL = 'https://TU-PROYECTO.supabase.co';
-  const SUPABASE_ANON_KEY = 'TU_ANON_KEY';
+  // La URL y la clave publica llegan desde /config-entorno.js (FastAPI + .env).
+  // Esa pagina debe cargarse ANTES que este archivo.
+  const cfg = window.HIDROALERTA_CONFIG || {};
+  const SUPABASE_URL = cfg.supabaseUrl;
+  const SUPABASE_KEY = cfg.supabasePublishableKey;
+
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
+    console.error('Falta SUPABASE_URL o SUPABASE_PUBLISHABLE_KEY en el archivo .env');
+  }
 
   const PAGINA_LOGIN = 'index.html';
   const PAGINA_DASHBOARD = 'dashboard.html'; // el nombre al que renombres tu index actual
 
-  const cliente = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  const cliente = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true },
   });
 
