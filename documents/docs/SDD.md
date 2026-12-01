@@ -28,7 +28,7 @@ En intentos previos, Auth devolvió HTTP 400 con `email_address_invalid` y luego
 
 La [especificación web](../web/spec.md) define los resultados esperados y las [tareas web](../web/tasks.md) registran la evidencia del diagnóstico.
 
-Para la demo se desactivó temporalmente **Confirm email** en Supabase Auth. La API confirmó el alta, el inicio de sesión posterior con la misma cuenta y el cierre de sesión; una consulta a `auth.users` confirmó la persistencia de la cuenta. El envío y la recepción de correo no forman parte de este flujo temporal. La prueba en navegador y la verificación de roles/permisos siguen pendientes.
+Para la demo se desactivó temporalmente **Confirm email** en Supabase Auth. La API confirmó el alta, el inicio de sesión posterior con la misma cuenta y el cierre de sesión. Una consulta a `auth.users` confirmó que se guardó la cuenta. El alta usa un cliente de Auth sin sesión persistente. Si Supabase devuelve una sesión temporal, la aplicación solicita su cierre y vuelve a **Iniciar sesión** con el correo precargado y los campos de contraseña vacíos. El tablero se abre cuando el inicio de sesión manual es válido. La prueba en navegador y la verificación de roles siguen pendientes.
 
 Después de la demo se debe reactivar **Confirm email** antes de abrir el registro al público, configurar y verificar el envío de correo, y permitir en Supabase Auth las URLs de retorno locales y del despliegue. Con la confirmación activa, el enlace vuelve al origen del formulario y el tablero solo se abre cuando existe una sesión válida.
 
