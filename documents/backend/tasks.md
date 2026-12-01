@@ -1,5 +1,7 @@
 # API y Supabase · Tareas
 
+- [x] **BACKEND-5 · Datos 1 · Prueba de esquema y conexión.** Aplicar en Supabase la tabla `public.prueba_conexion` con RLS habilitado y la columna `public.prueba.columna_ejemplo`. Preparar `.env.example`, `backend/requirements.txt` y `backend/test_connection.py` para probar PostgreSQL sin escribir datos. Verificado mediante MCP y conexión local: el `SELECT count(*)` respondió 0. El script oculta detalles del driver para no revelar segmentos de conexión en errores.
+
 Registrar evidencia y resultado junto a cada casilla antes de cerrarla.
 
 - [ ] **BACKEND-1 · Datos 1 · RF-03, RF-04, RF-18.** Precargar canal y dispositivo. Consultar sus atributos y rechazar un ID desconocido. Dependencia: Proyecto Supabase.
