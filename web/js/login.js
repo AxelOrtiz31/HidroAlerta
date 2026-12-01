@@ -10,10 +10,20 @@
   const ver = document.getElementById('ver-clave');
   const cambiar = document.getElementById('cambiar-modo');
 
-  // Si ya hay una sesion valida, pasa directo al dashboard
-  if (await A.usuario()) {
-    location.replace(A.PAGINA_DASHBOARD);
+  if (!A.disponible) {
+    mensaje.textContent = "El servicio de inicio de sesión no está configurado. Contacta al equipo del sistema.";
+    boton.disabled = true;
     return;
+  }
+
+  // Si ya hay una sesión válida, pasa directo al tablero.
+  try {
+    if (await A.usuario()) {
+      location.replace(A.PAGINA_DASHBOARD);
+      return;
+    }
+  } catch {
+    mensaje.textContent = "No se pudo verificar la sesión. Comprueba tu conexión e inténtalo de nuevo.";
   }
 
   const TEXTOS = {
@@ -61,15 +71,36 @@
     ver.setAttribute('aria-pressed', String(oculto));
   });
 
-  function traducir(error) {
+  function traducir(error, accion) {
     const texto = (error.message || '').toLowerCase();
+    const codigo = (error.code || '').toLowerCase();
+    if (codigo === 'email_address_invalid' || (texto.includes('email address') && texto.includes('invalid'))) {
+      return 'El correo no es válido para este registro. Revisa que esté escrito correctamente y usa una dirección de correo real.';
+    }
+    if (codigo === 'email_address_not_authorized' || texto.includes('email address not authorized')) {
+      return 'Este correo no está autorizado para crear una cuenta. Usa una dirección permitida o contacta al equipo de HidroAlerta.';
+    }
+    if (codigo === 'over_email_send_rate_limit' || codigo === 'over_request_rate_limit' || error.status === 429 || texto.includes('rate limit')) {
+      return 'Se alcanzó el límite de solicitudes o correos de confirmación. Espera un momento antes de intentarlo de nuevo.';
+    }
+    if (codigo === 'email_provider_disabled' || texto.includes('email provider is disabled')) {
+      return 'El registro por correo está desactivado en Supabase. Pide al equipo que revise la configuración de Auth.';
+    }
+    if (accion === 'registro' && (texto.includes('error sending confirmation email') || texto.includes('smtp'))) {
+      return 'Supabase no pudo enviar el correo de confirmación. El equipo debe revisar el proveedor SMTP y los registros de Auth.';
+    }
+    if (accion === 'registro' && (codigo === 'database_error' || texto.includes('database error') || texto.includes('saving new user'))) {
+      return 'Supabase no pudo guardar la cuenta. El equipo debe revisar los registros de Auth y los triggers de creación de usuarios.';
+    }
+    if (accion === 'registro' && (codigo === 'unexpected_failure' || error.status >= 500)) {
+      return 'Supabase encontró un error interno al crear la cuenta. El equipo debe revisar los registros de Auth y el envío de correo.';
+    }
     if (texto.includes('invalid login credentials')) return 'Correo o contraseña incorrectos.';
     if (texto.includes('email not confirmed')) return 'Confirma tu correo antes de iniciar sesión. Revisa tu bandeja de entrada.';
     if (texto.includes('already registered')) return 'Ya existe una cuenta con ese correo.';
     if (texto.includes('signups not allowed') || texto.includes('signup is disabled')) return 'El registro está desactivado. Pide al equipo del sistema que cree tu cuenta.';
     if (texto.includes('password')) return 'La contraseña no es válida. Usa al menos 8 caracteres.';
     if (texto.includes('valid email') || texto.includes('invalid email')) return 'Escribe un correo válido.';
-    if (error.status === 429 || texto.includes('rate limit')) return 'Demasiados intentos. Espera un momento e inténtalo de nuevo.';
     return 'No se pudo completar la acción. Revisa tu conexión e inténtalo de nuevo.';
   }
 
@@ -84,7 +115,7 @@
       password: clave.value,
     });
     if (error) {
-      mensaje.textContent = traducir(error);
+      mensaje.textContent = traducir(error, 'entrar');
       liberar();
       clave.select();
       return;
@@ -109,11 +140,14 @@
     const { data, error } = await A.cliente.auth.signUp({
       email: correo.value.trim(),
       password: clave.value,
-      options: { data: { nombre: nombre.value.trim() } },
+      options: {
+        data: { nombre: nombre.value.trim() },
+        emailRedirectTo: new URL(A.PAGINA_LOGIN, location.origin).href,
+      },
     });
 
     if (error) {
-      mensaje.textContent = traducir(error);
+      mensaje.textContent = traducir(error, 'registro');
       return liberar();
     }
 
@@ -149,11 +183,23 @@
       return;
     }
 
+    correo.setCustomValidity('');
+    if (!correo.checkValidity()) {
+      correo.reportValidity();
+      mensaje.textContent = 'Escribe una dirección de correo con formato válido.';
+      return;
+    }
+
     boton.disabled = true;
     boton.textContent = form.dataset.modo === 'registro' ? 'Creando cuenta…' : 'Entrando…';
 
-    if (form.dataset.modo === 'registro') await registrar();
-    else await iniciarSesion();
+    try {
+      if (form.dataset.modo === 'registro') await registrar();
+      else await iniciarSesion();
+    } catch {
+      mensaje.textContent = "No se pudo conectar con el servicio de acceso. Inténtalo de nuevo.";
+      liberar();
+    }
   });
 
   poner('entrar');

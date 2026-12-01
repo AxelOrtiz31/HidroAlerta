@@ -2,11 +2,18 @@
 
 Personal de vigilancia consulta una sola página en español con el rótulo “Estación simulada”. Web 1 presenta fuente, estado y tres tarjetas. Web 2 presenta gráficas, indicadores y detalle de alertas. Un fallo HTTP conserva la última consulta exitosa y muestra la hora y el error.
 
+El acceso empieza en `/` con correo y contraseña mediante Supabase Auth. La aplicación usa la URL y la clave publicable servidas desde `/config-entorno.js`; nunca lleva una clave administrativa en los archivos web. Tras una autenticación válida redirige a `/interfaces/dashboard.html`. El tablero valida la sesión al abrirse, envía su token a FastAPI y ofrece cierre de sesión. Si falta la configuración pública, el formulario explica que el servicio no está configurado.
+
+Antes de llamar a Supabase, el registro comprueba el formato del correo con la validación nativa del campo. Los códigos `email_address_invalid` y `email_address_not_authorized` producen mensajes distintos. En la configuración actual de demo, **Confirm email está temporalmente desactivado**: Auth crea una sesión en el alta y el usuario puede iniciar sesión de nuevo después de cerrar sesión. La cuenta queda en `auth.users`. La prueba del formulario en navegador y la verificación de permisos por rol siguen pendientes.
+
+Al reactivar la confirmación después de la demo, el enlace regresará a `/` en el origen del registro y una sesión válida abrirá el tablero. Supabase Auth debe permitir `http://localhost:8000/` y `http://127.0.0.1:8000/` en las pruebas locales, además de la URL de retorno del entorno desplegado. Se debe configurar y verificar el envío de correo antes de activar ese flujo.
+
 La web obtiene el estado, los históricos y las predicciones de anomalía desde FastAPI. Supabase Realtime avisa al tablero cuando se confirma una nueva lectura o alerta de la estación. La clasificación que se muestra corresponde al modelo y la versión registrados para esa lectura.
 
 ## Aceptación
 
 - Presentar fuente, última muestra y estado. Capturar pantalla sin datos, activa, con fallo y desconectada.
+- Rechazar un correo mal formado desde el formulario antes de solicitar Auth, mostrar mensajes distintos para correo inválido y no autorizado, y confirmar que el enlace de correo vuelve al dashboard desde la URL local autorizada.
 - Desconectar solo el canal Realtime. Verificar que el sondeo actualiza el tablero y que, al recuperar el canal, cada lectura y alerta aparece una vez.
 - Cambiar ventana, revisar huecos y comprobar 20 %, 30 % y cuatro alertas en el ejemplo.
 
