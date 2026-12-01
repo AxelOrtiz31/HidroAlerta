@@ -27,7 +27,7 @@ __pycache__/
 .coverage
 htmlcov/
 .ipynb_checkpoints/
-analitica/artefactos/
+models/analitica/artefactos/
 
 # Frontend y compilaciones del simulador
 node_modules/

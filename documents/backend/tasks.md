@@ -6,7 +6,7 @@
 
 Registrar evidencia y resultado junto a cada casilla antes de cerrarla.
 
-El servidor integrado se inicia desde la raíz con `python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000`. El punto de entrada `web.main:app` incorporado desde `main` arranca la misma aplicación, incluidas las consultas del tablero.
+El servidor integrado se inicia desde la raíz con `python main.py` o `python -m uvicorn main:app --host 127.0.0.1 --port 8000` bajo la estructura MVC (`models/`, `views/`, `controllers/`).
 
 - [ ] **BACKEND-1 · Datos 1 · RF-03, RF-04, RF-18.** Precargar canal y dispositivo. Consultar sus atributos y rechazar un ID desconocido. Dependencia: Proyecto Supabase.
 - [ ] **BACKEND-2 · Datos 1 · RF-05, RF-11, RF-12, RF-17, RF-20.** Crear una lectura con alerta. Probar reenvío idéntico, conflicto y fallo temporal. Comprobar que la lectura y su alerta se confirman juntas y que un duplicado conserva la evaluación original. Dependencia: Contrato y evaluador de rangos.
@@ -23,3 +23,6 @@ El servidor integrado se inicia desde la raíz con `python -m uvicorn backend.ma
 
 - [x] **BACKEND-8 · Datos 1 · RF-05, RF-17, RF-19.** Unificar la instalación de dependencias Python del backend, web e IoT en el manifiesto raíz y verificar los comandos de ejecución locales. Dependencia: configuración del entorno.
   - Evidencia: Python 3.15.1. `.venv/bin/python -m pip install -r requirements.txt` finalizó correctamente; `pip check` no encontró dependencias rotas. FastAPI importó como `HidroAlerta`, `iot/servidor.py --help` y la carga IoT funcionaron, y los tres manifiestos antiguos resolvieron la lista raíz. El servidor IoT respondió HTTP en una prueba local. Cuatro pruebas de catálogo pasaron con `python -m unittest discover -s tests -v -k PruebasCatalogo`. La suite completa reporta errores en las pruebas de límites: esperan tres valores de `evaluar_perfil`, que devuelve cuatro.
+
+- [x] **BACKEND-9 · Datos 1 / Datos 2 · RF-05, RF-09, RF-10, RF-11, RF-13.** Reestructurar el proyecto en arquitectura MVC (`models/`, `views/`, `controllers/`) con un único punto de entrada `main.py` en la raíz e integrar `IsolationForest` (`isolation-forest-v1`) en la persistencia de lecturas y alertas.
+  - Evidencia: Python 3.12.3. Se consolidó un único `main.py` en raíz eliminando puntos de entrada duplicados (`backend/main.py`, `web/main.py`, `iot/escritorio/main.py`), manteniendo intactos los nombres literales y rutas `/api/v1` del contrato. `models/repositorio.py` guarda `clase_ml` (`habitual` / `atipica`), `version_modelo` (`isolation-forest-v1`) y genera alertas de prioridad `alta` (reglas o reglas+ML) o `revision` (desviación exclusivamente multivariable con los tres indicadores). `python -m compileall main.py models views controllers tests` compiló sin errores y `python -m unittest discover -s tests -v` aprobó las 9 pruebas.

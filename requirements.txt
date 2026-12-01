@@ -1,5 +1,18 @@
+# Servidor web, API y validación
 fastapi==0.165.0
-psycopg[binary]==3.3.9
-python-dotenv==1.1.0
-paho-mqtt>=2.0
+pydantic>=2.7
 uvicorn[standard]==0.55.0
+python-dotenv==1.1.0
+
+# Base de datos PostgreSQL (Supabase) y zonas horarias en Windows
+psycopg[binary]==3.3.9
+tzdata>=2024.1
+
+# Comunicación IoT (MQTT opcional)
+paho-mqtt>=2.0
+
+# Analítica y Machine Learning (Isolation Forest)
+joblib>=1.4
+numpy>=2.0
+pandas>=2.2
+scikit-learn>=1.5

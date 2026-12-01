@@ -5,12 +5,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from analitica.catalogo import (
+from models.analitica.catalogo import (
     COLUMNAS,
     CatalogoInvalido,
     cargar_escenarios,
 )
-from iot.contrato import PERFIL_V1, evaluar_perfil
+from models.analitica.predecir import VERSION_MODELO, DetectorML
+from models.contrato import PERFIL_V1, evaluar_lectura_completa, evaluar_perfil
 
 
 class PruebasCatalogo(unittest.TestCase):
@@ -63,7 +64,7 @@ class PruebasLimitesPerfilDemo(unittest.TestCase):
             for extremo in (minimo, maximo):
                 valores = base | {indicador: extremo}
                 with self.subTest(indicador=indicador, extremo=extremo):
-                    fuera, _, _ = evaluar_perfil(
+                    fuera, _, _, _ = evaluar_perfil(
                         valores["ph"],
                         valores["conductividad_us_cm"],
                         valores["turbidez_ntu"],
@@ -77,12 +78,49 @@ class PruebasLimitesPerfilDemo(unittest.TestCase):
             for extremo in (minimo - 0.01, maximo + 0.01):
                 valores = base | {indicador: extremo}
                 with self.subTest(indicador=indicador, extremo=extremo):
-                    fuera, _, _ = evaluar_perfil(
+                    fuera, _, _, _ = evaluar_perfil(
                         valores["ph"],
                         valores["conductividad_us_cm"],
                         valores["turbidez_ntu"],
                     )
                     self.assertIn(indicador, fuera)
+
+
+class PruebasIntegracionMachineLearning(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.detector = DetectorML.cargar(entrenar_si_falta=True)
+
+    def test_muestra_habitual_sin_alerta(self):
+        self.assertIsNotNone(self.detector)
+        resultado = evaluar_lectura_completa(7.1, 600.0, 4.0, self.detector)
+        self.assertEqual(resultado["fuera_de_rango"], [])
+        self.assertEqual(resultado["clase_ml"], "habitual")
+        self.assertEqual(resultado["version_modelo"], VERSION_MODELO)
+        self.assertFalse(resultado["requiere_alerta"])
+
+    def test_anomalia_multivariable_genera_alerta_revision(self):
+        self.assertIsNotNone(self.detector)
+        resultado = evaluar_lectura_completa(7.9, 895.0, 0.1, self.detector)
+        self.assertEqual(resultado["fuera_de_rango"], [])
+        self.assertEqual(resultado["clase_ml"], "atipica")
+        self.assertTrue(resultado["requiere_alerta"])
+        self.assertEqual(
+            resultado["indicadores_alerta"],
+            ["ph", "conductividad_us_cm", "turbidez_ntu"],
+        )
+        self.assertEqual(resultado["prioridad_alerta"], "revision")
+
+    def test_exceso_y_anomalia_conservan_ambos_motivos_con_prioridad_alta(self):
+        self.assertIsNotNone(self.detector)
+        resultado = evaluar_lectura_completa(3.0, 2000.0, 80.0, self.detector)
+        self.assertEqual(
+            resultado["fuera_de_rango"],
+            ["ph", "conductividad_us_cm", "turbidez_ntu"],
+        )
+        self.assertEqual(resultado["clase_ml"], "atipica")
+        self.assertEqual(resultado["prioridad_alerta"], "alta")
+        self.assertEqual(len(resultado["motivos"]), 4)
 
 
 def _fila_catalogo() -> dict[str, str]:
