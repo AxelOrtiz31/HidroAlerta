@@ -1,3 +1,3 @@
 python-dotenv
 fastapi
-"fastapi[standard]"
+fastapi[standard]
