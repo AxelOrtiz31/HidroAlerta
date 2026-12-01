@@ -68,6 +68,14 @@
               <div><dt>Última muestra (hora de captura)</dt><dd id="estacion-captura">Sin datos</dd></div>
               <div><dt>Estaciones por estado</dt><dd id="estacion-recuento">—</dd></div>
             </dl>
+            <div class="simulacion">
+              <div class="controles">
+                <button class="boton boton--primario" id="boton-simulacion" type="button" aria-describedby="simulacion-estado simulacion-ayuda" disabled>Encender simulador</button>
+                <span id="simulacion-estado" role="status">Consultando simulador…</span>
+              </div>
+              <p class="nota" id="simulacion-ayuda">Controla el simulador del tablero. Wokwi se inicia desde su propia interfaz.</p>
+              <p class="diagnostico" id="simulacion-error" role="alert" hidden></p>
+            </div>
           </article>
         </div>
 

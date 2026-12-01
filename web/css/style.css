@@ -171,6 +171,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .interruptor { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
 
 .nota { font-size: 13px; color: var(--gris-azulado); }
+.simulacion { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--borde); }
+.simulacion .nota { margin: 6px 0 0; }
+.simulacion .boton:disabled { opacity: 0.65; cursor: not-allowed; }
 
 .pruebas { padding: 16px; border: 1px dashed var(--gris-azulado); border-radius: var(--radio); }
 .bitacora {

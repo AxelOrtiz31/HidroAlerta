@@ -12,6 +12,10 @@ Para cerrar RF-01 en navegador, crear una cuenta desde una ventana privada y com
 
 - [ ] **WEB-4 · Web 2 · RF-08, RF-12, RF-14.** Probar edición del perfil, atención de alerta y descarga de reporte limitado al periodo. Dependencia: Posterior · permisos y persistencia.
 
-- [ ] **WEB-5 · Web 1 · RF-06, RF-11, RF-13, RF-19.** Verificar desde el navegador que una inserción actualiza el tablero, que el sondeo continúa al interrumpir Realtime y que la reconexión recupera el histórico sin duplicados. Dependencia: lectura pública de datos sintéticos vía RLS y rutas FastAPI.
+- [ ] **WEB-5 · Web 1 · RF-06, RF-11, RF-13, RF-19.** Verificar desde el navegador que una inserción actualiza el tablero, que el sondeo continúa al interrumpir Realtime y que la reconexión recupera el histórico sin duplicados. Dependencia: sesión autenticada, lectura vía RLS y rutas FastAPI.
 
 Resultado documental de WEB-5 (contrato v1): se cotejaron los nombres de las consultas, el filtro por dispositivo y los criterios de reconexión en la especificación y el plan. La prueba con el canal y el tablero desplegados queda pendiente.
+
+- [ ] **WEB-6 · Web 1 · RF-06, RF-13, RF-19.** Iniciar y detener el simulador desde el tablero. Verificar estado, cambios en las lecturas e histórico conservado al detenerlo. Dependencia: rutas de simulación y WEB-5.
+
+El control por API guardó muestras en Supabase al encender y dejó de generar muestras al apagar. La prueba sustituyó la sesión para consultar los datos de la demo. Queda pendiente repetirla desde el tablero con inicio de sesión real y confirmar la entrega de eventos Realtime.

@@ -8,13 +8,14 @@ export class ErrorConsulta extends Error {
   }
 }
 
-async function obtener(ruta, accessToken) {
+async function consultar(ruta, accessToken, method = "GET") {
   const { apiBase, tiempoMaximoConsultaMs } = config();
   const control = new AbortController();
   const temporizador = setTimeout(() => control.abort(), tiempoMaximoConsultaMs);
   let respuesta;
   try {
     respuesta = await fetch(`${apiBase}${ruta}`, {
+      method,
       headers: {
         Accept: "application/json",
         Authorization: `Bearer ${accessToken}`,
@@ -36,7 +37,7 @@ async function obtener(ruta, accessToken) {
   return { datos: await respuesta.json(), fechaServidorMs: Number.isFinite(fecha) ? fecha : null };
 }
 
-export async function consultarTablero(dispositivoId, minutos) {
+async function obtenerToken() {
   const cliente = window.HidroAuth?.cliente;
   if (!cliente) {
     throw new ErrorConsulta("El servicio de autenticación no está configurado.", "/sesion");
@@ -55,11 +56,34 @@ export async function consultarTablero(dispositivoId, minutos) {
     throw new ErrorConsulta("Inicia sesión para consultar los datos.", "/sesion");
   }
 
-  const base = `/estaciones/${encodeURIComponent(dispositivoId)}`;
+  return sesion.access_token;
+}
+
+function rutaEstacion(dispositivoId) {
+  return `/estaciones/${encodeURIComponent(dispositivoId)}`;
+}
+
+export async function consultarSimulacion(dispositivoId, accion) {
+  const base = `${rutaEstacion(dispositivoId)}/simulacion`;
+  const ruta = accion ? `${base}/${accion}` : base;
+  const token = await obtenerToken();
+  const { datos } = await consultar(ruta, token, accion ? "POST" : "GET");
+  if (typeof datos?.activa !== "boolean") {
+    throw new ErrorConsulta("El servidor devolvió un estado de simulación inválido.", ruta);
+  }
+  return {
+    activa: datos.activa,
+    error: typeof datos.error === "string" ? datos.error : "",
+  };
+}
+
+export async function consultarTablero(dispositivoId, minutos) {
+  const token = await obtenerToken();
+  const base = rutaEstacion(dispositivoId);
   const [ficha, lecturas, alertas] = await Promise.all([
-    obtener(base, sesion.access_token),
-    obtener(`${base}/lecturas?minutos=${minutos}`, sesion.access_token),
-    obtener(`${base}/alertas?minutos=${minutos}`, sesion.access_token),
+    consultar(base, token),
+    consultar(`${base}/lecturas?minutos=${minutos}`, token),
+    consultar(`${base}/alertas?minutos=${minutos}`, token),
   ]);
   return {
     ficha: ficha.datos,

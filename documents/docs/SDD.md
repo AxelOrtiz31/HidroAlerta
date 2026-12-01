@@ -10,15 +10,21 @@ Centralizar indicadores de calidad del agua y detectar cambios que orienten la v
 
 ## Alcance y funcionamiento
 
-Wokwi simula un circuito y ejecuta firmware de ESP32 en el navegador. Tres potenciómetros virtuales representan las señales de sensores. El prototipo cubre una estación y un canal ficticios, con lecturas cada cinco segundos. Las salidas apoyan decisiones de inspección. La determinación de contaminación, potabilidad o aptitud para riego requiere evidencia especializada.
+Wokwi simula un circuito y ejecuta firmware de ESP32 en el navegador. Tres potenciómetros virtuales representan las señales de sensores. El prototipo cubre una estación y un canal ficticios, con lecturas cada cinco segundos. La estación también se puede probar con un simulador Python interno que se inicia y detiene desde el tablero. Las salidas apoyan decisiones de inspección. La determinación de contaminación, potabilidad o aptitud para riego requiere evidencia especializada.
 
 | Etapa | Decisión de diseño |
 |---|---|
 | Captura | El firmware convierte tres entradas en magnitudes, valida la captura y conserva muestras pendientes durante cortes breves. |
-| Ingesta | FastAPI identifica el dispositivo y valida el mensaje. Resuelve la fuente desde el registro del servidor. |
-| Análisis | Reglas inclusivas por indicador y un Isolation Forest multivariable generan motivos distintos que pueden coexistir. |
-| Persistencia | PostgreSQL en Supabase relaciona fuentes, dispositivos, lecturas y alertas mediante claves foráneas. Cada lectura conserva la predicción de anomalía y la versión del modelo. Una transacción evita duplicados y escrituras parciales. |
+| Ingesta | El firmware envía lecturas y estados por HTTPS con su token. FastAPI identifica el dispositivo, valida el mensaje y resuelve la fuente desde el registro. El simulador interno usa la misma lógica de persistencia que el firmware. |
+| Análisis | Las reglas de demo evalúan cada indicador y producen los motivos de alerta. La clasificación de ML queda vacía mientras falte integrar un modelo. |
+| Persistencia | PostgreSQL en Supabase relaciona fuentes, dispositivos, lecturas y alertas mediante claves foráneas. FastAPI usa psycopg y una transacción para guardar cada lectura y su alerta. La clave compuesta evita duplicados al reintentar. |
 | Consulta | Supabase Realtime avisa al tablero de las inserciones de lecturas y alertas. El navegador consulta FastAPI al recibir el aviso y mantiene la actualización periódica del estado y el respaldo por sondeo. Tarjetas y gráficas usan tiempos de captura, mientras el estado de conexión usa tiempos de recepción. |
+
+## Control y base de datos del monitoreo
+
+El usuario autenticado abre el tablero e inicia o detiene el simulador interno de `esp32-01`. FastAPI gestiona una sola simulación con un proceso servidor. Al detenerla, el historial sigue visible. La operación desde el tablero se aplica al simulador interno. El firmware externo se inicia desde Wokwi y necesita una URL HTTPS de FastAPI y un token de dispositivo.
+
+Supabase utiliza la [migración del tablero](../../database/migrations/20261130_web_login_dashboard.sql). La revisión remota confirmó las cuatro tablas, la publicación de `lecturas` y `alertas` en `supabase_realtime` y las políticas de lectura para sesiones autenticadas. El flujo reutiliza el esquema verificado. Las instrucciones, dependencias y evidencias se registran en el [contrato](contrato-datos.md) y la [guía de integración](integracion-y-demo.md).
 
 ## Registro web (RF-01)
 

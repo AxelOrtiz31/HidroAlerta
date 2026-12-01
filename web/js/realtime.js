@@ -1,13 +1,5 @@
-let cliente = null;
-
 export function obtenerCliente() {
-  if (cliente) return cliente;
-  const { supabaseUrl, supabasePublishableKey } = window.HIDROALERTA_CONFIG;
-  if (!supabaseUrl || !supabasePublishableKey || !window.supabase?.createClient) return null;
-  cliente = window.supabase.createClient(supabaseUrl, supabasePublishableKey, {
-    auth: { persistSession: true, autoRefreshToken: true },
-  });
-  return cliente;
+  return window.HidroAuth?.cliente ?? null;
 }
 
 /**

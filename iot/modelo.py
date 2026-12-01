@@ -140,14 +140,17 @@ class FuenteSimulada:
             self._terminar_auto()
         return {**self._base, **self._auto_obj}
 
+    def tomar_lectura(self):
+        self._caminata()
+        objetivo = self._objetivo()
+        for k in self._valores:
+            self._valores[k] += (objetivo[k] - self._valores[k]) * 0.5
+        v = {k: random.gauss(self._valores[k], self.RUIDO[k]) for k in self._valores}
+        return Lectura(v["ph"], max(0, v["ec"]), max(0, v["turb"]), max(0, v["dist"]))
+
     def _bucle(self, gen):
         while self._activa and gen == self._gen:
-            self._caminata()
-            objetivo = self._objetivo()
-            for k in self._valores:      # se acerca poco a poco al objetivo
-                self._valores[k] += (objetivo[k] - self._valores[k]) * 0.5
-            v = {k: random.gauss(self._valores[k], self.RUIDO[k]) for k in self._valores}
-            self.salida.put(Lectura(v["ph"], max(0, v["ec"]), max(0, v["turb"]), max(0, v["dist"])))
+            self.salida.put(self.tomar_lectura())
             time.sleep(self.intervalo)
 
 

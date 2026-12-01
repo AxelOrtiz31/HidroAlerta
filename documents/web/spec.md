@@ -8,13 +8,16 @@ Antes de llamar a Supabase, el registro comprueba el formato del correo con la v
 
 Al reactivar la confirmación después de la demo, el enlace regresará a `/` en el origen del registro y una sesión válida abrirá el tablero. Supabase Auth debe permitir `http://localhost:8000/` y `http://127.0.0.1:8000/` en las pruebas locales, además de la URL de retorno del entorno desplegado. Se debe configurar y verificar el envío de correo antes de activar ese flujo.
 
-La web obtiene el estado, los históricos y las predicciones de anomalía desde FastAPI. Supabase Realtime avisa al tablero cuando se confirma una nueva lectura o alerta de la estación. La clasificación que se muestra corresponde al modelo y la versión registrados para esa lectura.
+La web obtiene el estado, el histórico y las alertas desde FastAPI. Supabase Realtime avisa al tablero cuando se confirma una nueva lectura o alerta de la estación. La clasificación queda sin datos cuando la lectura carece de evaluación de ML.
+
+El usuario autenticado puede iniciar y detener el simulador Python interno desde el tablero. La interfaz muestra el estado confirmado y comunica errores del control. Las lecturas nuevas aparecen en el tablero y el historial sigue disponible al detener el simulador. El ESP32 externo se inicia desde Wokwi.
 
 ## Aceptación
 
 - Presentar fuente, última muestra y estado. Capturar pantalla sin datos, activa, con fallo y desconectada.
 - Rechazar un correo mal formado desde el formulario antes de solicitar Auth, mostrar mensajes distintos para correo inválido y no autorizado, y confirmar que el enlace de correo vuelve al dashboard desde la URL local autorizada.
 - Desconectar solo el canal Realtime. Verificar que el sondeo actualiza el tablero y que, al recuperar el canal, cada lectura y alerta aparece una vez.
+- Iniciar y detener la simulación desde el tablero. Comprobar que aparecen muestras nuevas cada cinco segundos y que el histórico sigue visible después de detenerla.
 - Cambiar ventana, revisar huecos y comprobar 20 %, 30 % y cuatro alertas en el ejemplo.
 
 Consultar el [contrato común](../docs/contrato-datos.md), el [catálogo RF](../docs/requisitos-funcionales.md) y las [tareas con responsable](tasks.md).
