@@ -81,6 +81,7 @@ async function ciclo() {
     if (generacion !== estado.generacion) return;
     estado.ultimoError = { mensaje: error.message, en: Date.now() };
     pintarConsulta();
+    pintarReloj();
   }
 }
 
@@ -219,8 +220,11 @@ function pintarReloj() {
   const ficha = estado.datos?.ficha;
   const t = ahora();
   const est = calcularEstado(ficha);
-  $("tarjeta-estado").dataset.estado = est;
-  $("estacion-estado").textContent = ESTADOS[est];
+  const consultaFallida = Boolean(estado.ultimoError);
+  $("tarjeta-estado").dataset.estado = consultaFallida ? "sin_datos" : est;
+  $("estacion-estado").textContent = consultaFallida
+    ? (ficha ? `Último estado conocido · ${ESTADOS[est]}` : "Sin confirmar")
+    : ESTADOS[est];
 
   const detalle = $("estacion-detalle");
   const conFallo = est === "fallo" ? ficha?.detalle || "diagnóstico de fallo recibido" : null;
@@ -234,11 +238,9 @@ function pintarReloj() {
   $("estacion-captura").textContent = captura ? `${hora(captura)} (${hace(antiguedadSegundos(captura, t))})` : "Sin datos";
 
   const total = ficha ? 1 : 0;
-  $("estacion-recuento").textContent = ficha
-    ? `${ESTADOS[est]}: 1 de ${total} registrada`
-    : estado.ultimoError
-      ? "Error de actualización"
-      : "Sin datos";
+  $("estacion-recuento").textContent = consultaFallida
+    ? "Sin actualizar"
+    : ficha ? `${ESTADOS[est]}: 1 de ${total} registrada` : "Sin datos";
 
   for (const tarjeta of document.querySelectorAll(".indicador")) {
     const nivelSinDato = tarjeta.dataset.campo === "nivel_cm" && tarjeta.dataset.vacio === "true";
@@ -261,8 +263,10 @@ function prepararSimulacion() {
 
   function pintar() {
     boton.disabled = enviando || activa === null;
-    boton.textContent = activa ? "Apagar dispositivo" : "Encender dispositivo";
-    const estadoActual = activa === null ? "Estado desconocido" : activa ? "Generación local encendida" : "Generación local apagada";
+    boton.textContent = activa === null ? "Control no disponible" : activa ? "Apagar dispositivo" : "Encender dispositivo";
+    const estadoActual = activa === null
+      ? (consultando ? "Consultando generador…" : "Estado del generador sin confirmar")
+      : activa ? "Generador encendido" : "Generador apagado";
     const textoEstado = enviando ? activa ? "Apagando…" : "Encendiendo…" : estadoActual;
     if (indicador.textContent !== textoEstado) indicador.textContent = textoEstado;
     const textoAviso = errorAccion || errorEstado;
@@ -274,6 +278,7 @@ function prepararSimulacion() {
     if (consultando || enviando) return;
     const revisionActual = revision;
     consultando = true;
+    if (activa === null) pintar();
     try {
       const respuesta = await consultarSimulacion(config.dispositivoId);
       if (revision === revisionActual) {
@@ -283,7 +288,7 @@ function prepararSimulacion() {
     } catch (error) {
       if (revision === revisionActual) {
         activa = null;
-        errorEstado = `No se pudo consultar el dispositivo. ${error.message}`;
+        errorEstado = `No se pudo consultar el generador. ${error.message}`;
       }
     } finally {
       consultando = false;
@@ -304,7 +309,7 @@ function prepararSimulacion() {
       errorEstado = respuesta.error;
     } catch (error) {
       activa = null;
-      errorAccion = `No se pudo ${accion === "iniciar" ? "encender" : "apagar"} el dispositivo. ${error.message}`;
+      errorAccion = `No se pudo ${accion === "iniciar" ? "encender" : "apagar"} el generador. ${error.message}`;
     } finally {
       enviando = false;
       pintar();

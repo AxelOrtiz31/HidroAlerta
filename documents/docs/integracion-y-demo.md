@@ -17,6 +17,8 @@
 3. Abrir **Detalle de alertas del periodo**. Aproximadamente a los 15 segundos aparece **Revisión** por una combinación atípica dentro de los límites. A los 25 segundos, el nivel sube de 80 a 120 cm y la turbidez llega a 18 NTU. La misma alerta **Alta** incluye el motivo **Posible crecida con sedimentos**. A los 30 segundos, el nivel llega a 155 cm. Alrededor de los 35 segundos, el nivel regresa a 80 cm y el ciclo se repite cada 40 segundos.
 4. Pulsar **Apagar dispositivo**. Registrar la última muestra y comprobar que la generación se detiene y el histórico sigue disponible. Al encender de nuevo, la secuencia comienza con lecturas habituales.
 
+La conexión de la estación se calcula con el último estado recibido por FastAPI. El botón controla el generador del servidor que atiende el tablero. Si Wokwi u otro servidor siguen escribiendo en la misma estación, la conexión puede seguir activa después de apagar ese generador. Para probar el control en Render, usar una instancia y un proceso Uvicorn. Detener también los otros generadores que usan la estación de demo antes de comprobar el apagado.
+
 ### Monitoreo con el ESP32 de Wokwi
 
 1. Usar la estación precargada. Apagar el simulador interno y abrir el tablero autenticado. Configurar `BACKEND_URL` para HTTPS y `DEVICE_TOKEN` en la copia privada del firmware. Iniciar el circuito desde Wokwi con entradas cercanas a 7,1, 600 µS/cm y 4 NTU.
