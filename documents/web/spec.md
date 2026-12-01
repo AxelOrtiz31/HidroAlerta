@@ -10,7 +10,7 @@ La web obtiene el estado, el histórico y las alertas desde FastAPI. Supabase Re
 
 La tarjeta y la gráfica de nivel muestran `nivel_cm` en centímetros. Las muestras antiguas que carecen del campo se muestran como ausencias en la serie y las celdas correspondientes quedan vacías en el CSV. El detalle de alertas identifica por nombre el nivel del agua y conserva la prioridad y los motivos del servidor.
 
-El usuario autenticado controla el simulador Python interno desde la sección **Dispositivo**, con el botón **Encender dispositivo** o **Apagar dispositivo** según el estado confirmado. La interfaz comunica errores del control. Las lecturas nuevas aparecen en el tablero y el historial sigue disponible después de apagar el dispositivo. El ESP32 externo se inicia desde Wokwi.
+El usuario autenticado controla el simulador Python interno desde **Generador de este servidor**, con el botón **Encender dispositivo** o **Apagar dispositivo** según el estado confirmado. Si falla la consulta de la estación, la interfaz identifica el último estado conocido y conserva las lecturas. Wokwi y otros servidores pueden reportar el estado de la misma estación.
 
 ## Aceptación
 

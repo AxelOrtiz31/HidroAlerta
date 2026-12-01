@@ -65,7 +65,7 @@
 
           <article class="tarjeta tarjeta--estado" id="tarjeta-estado" data-estado="sin_datos" aria-labelledby="titulo-estacion">
             <p class="tarjeta__etiqueta" id="titulo-estacion">Estación <span id="estacion-id">esp32-01</span></p>
-            <p class="tarjeta__titulo">Conexión <span class="insignia" id="estacion-estado">Sin datos</span></p>
+            <p class="tarjeta__titulo">Conexión de la estación <span class="insignia" id="estacion-estado">Sin datos</span></p>
             <p class="diagnostico" id="estacion-detalle" hidden></p>
             <dl class="ficha">
               <div><dt>Último contacto (recepción de estado)</dt><dd id="estacion-contacto">Sin datos</dd></div>
@@ -73,11 +73,12 @@
               <div><dt>Estaciones por estado</dt><dd id="estacion-recuento">—</dd></div>
             </dl>
             <div class="simulacion" role="group" aria-labelledby="titulo-dispositivo">
-              <p class="tarjeta__etiqueta" id="titulo-dispositivo">Dispositivo</p>
+              <p class="tarjeta__etiqueta" id="titulo-dispositivo">Generador de este servidor</p>
               <div class="controles">
-                <button class="boton boton--primario" id="boton-simulacion" type="button" aria-describedby="simulacion-estado" disabled>Encender dispositivo</button>
-                <span id="simulacion-estado" role="status">Consultando dispositivo…</span>
+                <button class="boton boton--primario" id="boton-simulacion" type="button" aria-describedby="simulacion-estado simulacion-alcance" disabled>Control no disponible</button>
+                <span id="simulacion-estado" role="status">Consultando generador…</span>
               </div>
+              <p class="nota" id="simulacion-alcance">Wokwi u otro servidor pueden mantener activa la estación aunque este generador esté apagado.</p>
               <p class="diagnostico" id="simulacion-error" role="alert" hidden></p>
             </div>
           </article>

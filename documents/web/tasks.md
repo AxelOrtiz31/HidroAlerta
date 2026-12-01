@@ -21,11 +21,13 @@ Las pruebas simuladas del formulario comprobaron que el primer inicio abre el ca
 
 Resultado documental de WEB-5 (contrato v1): se cotejaron los nombres de las consultas, el filtro por dispositivo y los criterios de reconexión. El tablero usa la suscripción automática y sondeo de respaldo. La prueba de recuperación queda pendiente y se realiza interrumpiendo solo el WebSocket en la red de prueba.
 
-- [ ] **WEB-6 · Web 1 · RF-06, RF-13, RF-19.** Usar **Encender dispositivo** y **Apagar dispositivo** desde la sección **Dispositivo**. Verificar estado, cambios en las lecturas e histórico conservado al apagarlo. Dependencia: rutas de simulación y WEB-5.
+- [ ] **WEB-6 · Web 1 · RF-06, RF-13, RF-19.** Usar **Encender dispositivo** y **Apagar dispositivo** desde la sección **Generador de este servidor**. Verificar estado, cambios en las lecturas e histórico conservado al apagarlo. Dependencia: rutas de simulación y WEB-5.
 
 El control por API guardó muestras en Supabase al encender y dejó de generar muestras al apagar. La prueba sustituyó la sesión para consultar los datos de la demo. Queda pendiente repetirla desde el tablero con inicio de sesión real y confirmar la entrega de eventos Realtime.
 
 Se verificaron en Node los textos y las acciones de encendido y apagado. La revisión del HTML confirmó que se retiró el panel de pruebas y que las referencias del tablero apuntan a elementos presentes.
+
+La prueba RF-19 en Node confirmó que una estación activa y un generador apagado se identifican por separado. El control queda deshabilitado durante el encendido o cuando no se conoce el estado del generador. Si falla la actualización del tablero, la ficha identifica el último estado conocido y recupera el indicador al recibir una respuesta válida.
 
 - [ ] **WEB-7 · Web 1 · RF-01, RF-06, RF-13.** Aplicar la paleta de HidroAlerta al acceso y al tablero. Revisar en móvil y escritorio la lectura de etiquetas, métricas y alertas, el foco de teclado y el contraste de las acciones.
 
