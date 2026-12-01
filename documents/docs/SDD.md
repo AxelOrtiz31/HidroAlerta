@@ -26,17 +26,13 @@ El usuario autenticado abre el tablero e inicia o detiene el simulador interno d
 
 Supabase utiliza la [migración del tablero](../../database/migrations/20261130_web_login_dashboard.sql). La revisión remota confirmó las cuatro tablas, la publicación de `lecturas` y `alertas` en `supabase_realtime` y las políticas de lectura para sesiones autenticadas. El flujo reutiliza el esquema verificado. Las instrucciones, dependencias y evidencias se registran en el [contrato](contrato-datos.md) y la [guía de integración](integracion-y-demo.md).
 
-## Registro web (RF-01)
+## Acceso administrado (RF-01 y RF-02)
 
-El usuario se registra e inicia sesión desde `/` con correo y contraseña mediante Supabase Auth. La aplicación envía el token de acceso al consultar FastAPI, y la API valida el token antes de entregar datos. Los usuarios nuevos se guardan en `auth.users`.
+El administrador principal se identifica mediante `ADMIN_USER_ID`. La pantalla **Usuarios** permite crear clientes con una contraseña temporal generada en el servidor. FastAPI habilita la cuenta en Supabase Auth sin enviar confirmación por correo y la asocia con la estación. Al terminar el alta, la interfaz muestra la contraseña temporal para que el administrador la entregue al cliente.
 
-En intentos previos, Auth devolvió HTTP 400 con `email_address_invalid` y luego HTTP 429 con `over_email_send_rate_limit`. El formulario valida localmente el formato, distingue los códigos `email_address_invalid` y `email_address_not_authorized`, y comunica los límites de envío. [Pruebas de Supabase Auth](https://supabase.com/docs/guides/auth/testing-auth-flows) · [Límites de Supabase Auth](https://supabase.com/docs/guides/auth/rate-limits)
+El cliente inicia sesión con correo y contraseña. Si su cuenta requiere cambio inicial, el servidor limita el acceso al cambio de contraseña. Una vez guardada la nueva contraseña, la aplicación inicia la sesión automáticamente y abre el tablero de la estación asignada. El administrador solo accede a la gestión de usuarios. FastAPI valida el permiso en cada petición y las políticas de Supabase limitan las filas disponibles mediante Realtime. Las cuentas asignadas a la misma estación comparten su histórico. Una nueva sesión puede consultar una ventana anterior seleccionando su fecha y hora de fin.
 
-La [especificación web](../web/spec.md) define los resultados esperados y las [tareas web](../web/tasks.md) registran la evidencia del diagnóstico.
-
-Para la demo se desactivó temporalmente **Confirm email** en Supabase Auth. La API confirmó el alta, el inicio de sesión posterior con la misma cuenta y el cierre de sesión. Una consulta a `auth.users` confirmó que se guardó la cuenta. El alta usa un cliente de Auth sin sesión persistente. Si Supabase devuelve una sesión temporal, la aplicación solicita su cierre y vuelve a **Iniciar sesión** con el correo precargado y los campos de contraseña vacíos. El tablero se abre cuando el inicio de sesión manual es válido. La prueba en navegador y la verificación de roles siguen pendientes.
-
-Después de la demo se debe reactivar **Confirm email** antes de abrir el registro al público, configurar y verificar el envío de correo, y permitir en Supabase Auth las URLs de retorno locales y del despliegue. Con la confirmación activa, el enlace vuelve al origen del formulario y el tablero solo se abre cuando existe una sesión válida.
+El [README](../../README.md#habilitar-el-acceso-administrado) describe la configuración y la restricción del alta pública en Supabase. Los [criterios web](../web/spec.md) y las [tareas del backend](../backend/tasks.md) registran las pruebas de aceptación.
 
 ## Alcance posterior
 

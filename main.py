@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from controllers import (
     auth_router,
+    cuentas_router,
     estaciones_router,
     ingesta_router,
     simulacion,
@@ -31,6 +32,7 @@ async def ciclo_de_vida(_app: FastAPI):
 app = FastAPI(title="HidroAlerta", version="1.0.0", lifespan=ciclo_de_vida)
 
 app.include_router(auth_router)
+app.include_router(cuentas_router)
 app.include_router(ingesta_router)
 app.include_router(estaciones_router)
 app.include_router(web_router)

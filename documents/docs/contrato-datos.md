@@ -29,7 +29,7 @@ El identificador combina un valor aleatorio por arranque y una secuencia. El fir
 
 ## Diagnóstico y conectividad
 
-`POST /estado` admite el siguiente mensaje. Durante funcionamiento normal usar `estado: activo` y `detalle: null`. Enviar un estado actual cada cinco segundos, también durante la recuperación de la cola. El servidor actualiza el último contacto al recibir el estado. Los reenvíos de lecturas históricas nunca sustituyen el diagnóstico actual.
+`POST /estado` admite el siguiente mensaje. Durante funcionamiento normal usar `estado: activo` y `detalle: null`. Enviar un estado actual cada cinco segundos, también durante la recuperación de la cola. El servidor actualiza el último contacto al recibir el estado. Los reenvíos de lecturas históricas conservan el diagnóstico actual. Al detener la generación local, FastAPI marca la estación como desconectada si el último contacto pertenece a ese proceso. El tablero usa el estado de conexión devuelto por FastAPI.
 
 ```json
 {"dispositivo_id":"esp32-01","estado":"fallo","detalle":"conductividad: lectura inválida"}
@@ -38,6 +38,10 @@ El identificador combina un valor aleatorio por arranque y una secuencia. El fir
 Respuesta 200 con `{"resultado":"registrado"}`. Un fallo de sensor omite esa muestra completa y permite continuar en el siguiente ciclo.
 
 ## Persistencia y consulta
+
+### Cuentas y permisos
+
+El navegador usa una sesión de Supabase Auth. `GET /cuenta` entrega el rol, el dispositivo asignado y el estado del cambio inicial. `POST /cuenta/contrasena` recibe `contrasena`. Las operaciones de monitoreo requieren que ese cambio se haya completado. El administrador principal usa `GET /admin/usuarios` para consultar clientes y `POST /admin/usuarios` para crearlos con `nombre` y `correo`. El alta devuelve la contraseña temporal una vez. HTTP y Realtime reservan el acceso de monitoreo al cliente habilitado y a su estación asignada. La cuenta administradora usa las rutas de gestión de usuarios.
 
 Supabase aloja PostgreSQL. La migración del tablero define estas relaciones en el esquema `public`.
 
@@ -60,7 +64,7 @@ Indexar lecturas por `(dispositivo_id, capturada_en)`. Seleccionar la última mu
 
 Publicar `public.lecturas` y `public.alertas` en `supabase_realtime`. Con la URL del proyecto y su clave publicable, el navegador escucha eventos `postgres_changes` de tipo `INSERT` para el dispositivo seleccionado. Cada aviso solicita actualizar la vista desde FastAPI. Agrupar avisos concurrentes de lectura y alerta. Al abrir el tablero y al restablecer la suscripción, recuperar la ventana completa por HTTP para incorporar los cambios ocurridos durante el corte. [Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes)
 
-Las tablas tienen Row Level Security (RLS). Para Realtime, el rol `authenticated` puede consultar lecturas y alertas del dispositivo sintético `esp32-01`; la suscripción utiliza la sesión del tablero. El backend usa una conexión privada con permisos de ingesta y consulta. El ESP32 únicamente posee su token de dispositivo. Un sondeo de cinco segundos actualiza la vista cuando el canal se interrumpe. [Políticas de acceso por fila](https://supabase.com/docs/guides/database/postgres/row-level-security)
+Las tablas tienen Row Level Security (RLS). La [migración de cuentas](../../database/migrations/20261201_cuentas_y_acceso_por_estacion.sql) restringe Realtime según la sesión, la estación asignada y el estado del cambio inicial de contraseña. El backend usa una conexión privada con permisos de ingesta y consulta. El ESP32 utiliza su token de dispositivo. Un sondeo de cinco segundos actualiza la vista cuando el canal se interrumpe. [Políticas de acceso por fila](https://supabase.com/docs/guides/database/postgres/row-level-security)
 
 ### Consultas HTTP
 
@@ -70,7 +74,7 @@ Las tablas tienen Row Level Security (RLS). Para Realtime, el rol `authenticated
 | `/estaciones/esp32-01/lecturas?minutos=5` | Lista por captura ascendente. Cada objeto extiende la muestra con `recibida_en`, `fuente_id`, `fuera_de_rango` (lista de indicadores), `clase_ml` (habitual, atipica o null), `version_perfil` y `version_modelo`. |
 | `/estaciones/esp32-01/alertas?minutos=5` | Lista de alertas por captura descendente, con motivos, ubicación, prioridad y estado. |
 
-Para consultas temporales aceptar 5 o 15 minutos (5 por defecto), medidos desde la hora UTC del servidor, incluyendo los extremos. Responder con listas vacías si no hay datos. Ejemplo de alerta para otra lectura:
+Para consultas temporales aceptar 5 o 15 minutos (5 por defecto), incluyendo los extremos. `hasta` permite fijar el fin del periodo en una fecha ISO 8601 con zona horaria. En su ausencia se usa la hora UTC del servidor. Responder con listas vacías si no hay datos. Ejemplo de alerta para otra lectura:
 
 ```json
 {"lectura_id":"arranque-a7-0002","dispositivo_id":"esp32-01","fuente_id":"canal-demo","ubicacion":"Valle de demostración, México","capturada_en":"2026-11-30T18:00:05Z","indicadores":["turbidez_ntu"],"motivos":["turbidez_ntu=35 supera máximo de demo 10"],"prioridad":"alta","estado":"pendiente"}

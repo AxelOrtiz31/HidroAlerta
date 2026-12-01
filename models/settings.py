@@ -37,6 +37,12 @@ SUPABASE_KEY = (os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_KEY
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DEVICE_TOKEN = os.getenv("DEVICE_TOKEN", "").strip()
 DEVICE_ID = os.getenv("DISPOSITIVO_ID", "esp32-01").strip() or "esp32-01"
+SUPABASE_ADMIN_KEY = (
+    os.getenv("SUPABASE_SECRET_KEY")
+    or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    or ""
+).strip()
+ADMIN_USER_ID = os.getenv("ADMIN_USER_ID", "").strip()
 
 
 def rol_jwt(clave: str) -> str | None:

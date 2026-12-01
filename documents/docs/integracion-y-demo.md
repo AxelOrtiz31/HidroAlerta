@@ -13,15 +13,16 @@
 ### Control desde el tablero
 
 1. Iniciar FastAPI con un proceso y abrir el tablero con sesión de Supabase Auth. Comprobar que el simulador interno empieza apagado.
-2. Pulsar **Encender dispositivo** y verificar muestras nuevas de `esp32-01` en Supabase y en el histórico web. Repetir la acción de inicio y comprobar que no se agrega un ciclo paralelo.
-3. Pulsar **Apagar dispositivo**. Registrar la última muestra y comprobar que no se generan más después de apagarlo. El historial debe seguir disponible.
+2. Pulsar **Encender dispositivo** y verificar muestras nuevas de `esp32-01` en Supabase y en el histórico web. El generador repite una secuencia con lecturas habituales, una combinación atípica dentro de rango y un pico de turbidez. Las muestras habituales varían alrededor de pH 7, conductividad de 600 µS/cm y turbidez de 4 NTU.
+3. Abrir **Detalle de alertas del periodo**. Aproximadamente a los 15 segundos aparece **Revisión** por una combinación atípica dentro de los límites. A los 25 segundos, la turbidez sube a 18 NTU y genera una alerta **Alta**. Alrededor de los 35 segundos, la lectura vuelve a ser habitual. Las alertas anteriores siguen visibles en su periodo y el ciclo se repite cada 40 segundos.
+4. Pulsar **Apagar dispositivo**. Registrar la última muestra y comprobar que la generación se detiene y el histórico sigue disponible. Al encender de nuevo, la secuencia comienza con lecturas habituales.
 
 ### Monitoreo con el ESP32 de Wokwi
 
 1. Usar la estación precargada. Apagar el simulador interno y abrir el tablero autenticado. Configurar `BACKEND_URL` para HTTPS y `DEVICE_TOKEN` en la copia privada del firmware. Iniciar el circuito desde Wokwi con entradas cercanas a 7,1, 600 µS/cm y 4 NTU.
 2. Mantener las entradas durante tres ciclos. Verificar estado activo y lecturas separadas por cinco segundos. Subir solo la turbidez a 35 NTU. Cronometrar desde el cambio hasta la alerta visible (máximo 15 s). Abrir el detalle y explicar qué canal se priorizaría para inspección.
 3. Recargar y consultar el mismo evento. Reenviar su mensaje con el mismo ID. Comprobar un registro y una sola alerta. Desconectar únicamente el canal Realtime del navegador y confirmar que el sondeo sigue mostrando las lecturas. Reconectar y comprobar que la consulta recupera el histórico sin duplicados. Alternar los dos periodos y comparar los KPI con los recuentos.
-4. Confirmar que las alertas indican el umbral superado. Mientras el modelo no esté integrado, las muestras deben quedar sin evaluación de ML.
+4. Confirmar que las alertas indican el umbral superado. Con el modelo activo, la ficha muestra también la clasificación de la última muestra.
 5. Interrumpir la conexión durante cuatro ciclos manteniendo el simulador encendido. Verificar desconexión, recuperar el enlace y comprobar las muestras anteriores con sus horas originales. Inyectar el fallo de conductividad y verificar diagnóstico y recuperación.
 6. Guardar tiempos, ID de muestra y capturas junto a cada tarea probada. Explicar al jurado que un cambio observado apoya la priorización de una inspección y que la estación y sus umbrales son simulados.
 

@@ -80,12 +80,10 @@ body.login {
   font-size: 1.35rem;
 }
 
-.wordmark::before {
-  width: 26px;
-  height: 3px;
-  border-radius: 4px;
-  background: var(--acento);
-  content: "";
+.marca__icono {
+  display: block;
+  flex-shrink: 0;
+  object-fit: contain;
 }
 
 .panel__titulo {

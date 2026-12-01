@@ -49,6 +49,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: 14px 24px; padding-block: 20px;
 }
+.cabecera__marca { display: flex; align-items: center; gap: 12px; }
+.marca__icono { display: block; flex-shrink: 0; object-fit: contain; }
 .wordmark { margin: 0; font-weight: 700; font-size: clamp(24px, 3vw, 32px); letter-spacing: -0.035em; line-height: 1.1; }
 .cabecera__sub { margin-top: 4px; font-size: 13px; }
 .cabecera__acciones { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; min-width: 0; }
@@ -183,6 +185,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
   max-width: var(--ancho); margin: 0 auto; padding: 18px var(--margen) 32px;
   display: grid; gap: 6px; font-size: 13px; color: var(--gris-azulado);
 }
+.pie__marca { display: flex; align-items: center; gap: 14px; }
+.pie__marca img { display: block; flex-shrink: 0; object-fit: contain; }
 
 .dialogo { border: none; border-radius: var(--radio); padding: 0; width: min(420px, 92vw); box-shadow: 0 20px 60px rgba(11, 37, 69, 0.3); }
 .dialogo::backdrop { background: rgba(11, 37, 69, 0.45); }

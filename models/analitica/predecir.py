@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from typing import Any
 
 VERSION_MODELO = "isolation-forest-v1"
+logger = logging.getLogger(__name__)
 
 
 def cargar_modelo(entrenar_si_falta: bool = True) -> Any:
@@ -34,7 +36,15 @@ class DetectorML:
         """Carga el detector; devuelve None si faltan dependencias científicas o ocurre un error."""
         try:
             modelo = cargar_modelo(entrenar_si_falta=entrenar_si_falta)
-        except Exception:
+        except ModuleNotFoundError as error:
+            logger.warning(
+                "Modelo %s no disponible: falta %s. Instala requirements.txt en el entorno del servidor.",
+                VERSION_MODELO,
+                error.name,
+            )
+            return None
+        except Exception as error:
+            logger.warning("No se pudo cargar el modelo %s: %s", VERSION_MODELO, error)
             return None
         return cls(modelo=modelo, version=VERSION_MODELO)
 

@@ -77,13 +77,15 @@ export async function consultarSimulacion(dispositivoId, accion) {
   };
 }
 
-export async function consultarTablero(dispositivoId, minutos) {
+export async function consultarTablero(dispositivoId, minutos, hasta = null) {
   const token = await obtenerToken();
   const base = rutaEstacion(dispositivoId);
+  const parametros = new URLSearchParams({ minutos: String(minutos) });
+  if (hasta) parametros.set("hasta", hasta);
   const [ficha, lecturas, alertas] = await Promise.all([
     consultar(base, token),
-    consultar(`${base}/lecturas?minutos=${minutos}`, token),
-    consultar(`${base}/alertas?minutos=${minutos}`, token),
+    consultar(`${base}/lecturas?${parametros.toString()}`, token),
+    consultar(`${base}/alertas?${parametros.toString()}`, token),
   ]);
   return {
     ficha: ficha.datos,

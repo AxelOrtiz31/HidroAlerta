@@ -11,20 +11,31 @@ import time
 import urllib.error
 import urllib.request
 from collections import deque
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta, timezone
-from queue import Queue
+from itertools import cycle
 from uuid import uuid4
 
 from fastapi import HTTPException
 from starlette.concurrency import run_in_threadpool
 
 from models.esquemas import EstadoEntrada, LecturaEntrada
-from models.repositorio import guardar_estado, guardar_lectura
-from models.sensores import FuenteSimulada
+from models.repositorio import desconectar_si_es_ultimo_contacto, guardar_lectura, registrar_contacto
 
 INTERVALO = 5
 CAPACIDAD_COLA = 60
 LIMITES_FISICOS = {"ph": (0, 14), "cond": (0, 2000), "turb": (0, 100), "dist": (2, 400)}
+MUESTRAS_DEMO = (
+    # pH, conductividad (µS/cm), turbidez (NTU).
+    (7.00, 600.0, 4.0),
+    (7.03, 612.0, 4.2),
+    (6.98, 591.0, 3.8),
+    (7.90, 895.0, 0.1),  # Combinación atípica dentro del perfil.
+    (7.01, 605.0, 4.1),
+    (7.60, 800.0, 18.0),  # Aumento de turbidez y recuperación gradual.
+    (7.50, 760.0, 13.0),
+    (7.01, 604.0, 4.0),
+)
 
 
 class Simulacion:
@@ -36,6 +47,7 @@ class Simulacion:
         self._detener = asyncio.Event()
         self._control = asyncio.Lock()
         self._error: str | None = None
+        self._ultimo_contacto: datetime | None = None
 
     def estado(self) -> dict:
         return {
@@ -46,12 +58,12 @@ class Simulacion:
     async def iniciar(self) -> dict:
         async with self._control:
             if not self.estado()["activa"]:
-                fuente = FuenteSimulada(Queue())
-                primera = self._capturar(fuente)
+                muestras = cycle(MUESTRAS_DEMO)
+                primera = self._capturar(*next(muestras))
                 await run_in_threadpool(self._guardar, primera)
                 self._error = None
                 self._detener.clear()
-                self._tarea = asyncio.create_task(self._monitorear(fuente))
+                self._tarea = asyncio.create_task(self._monitorear(muestras))
             return self.estado()
 
     async def detener(self) -> dict:
@@ -61,24 +73,34 @@ class Simulacion:
                 await self._tarea
             self._tarea = None
             self._error = None
+            if self._ultimo_contacto is not None:
+                try:
+                    await run_in_threadpool(
+                        desconectar_si_es_ultimo_contacto, self.dispositivo_id, self._ultimo_contacto
+                    )
+                except HTTPException as error:
+                    self._error = str(error.detail)
+                else:
+                    self._ultimo_contacto = None
             return self.estado()
 
-    def _capturar(self, fuente: FuenteSimulada) -> LecturaEntrada:
-        muestra = fuente.tomar_lectura()
+    def _capturar(self, ph: float, conductividad_us_cm: float, turbidez_ntu: float) -> LecturaEntrada:
         return LecturaEntrada(
             dispositivo_id=self.dispositivo_id,
             lectura_id=f"sim-{uuid4().hex}",
             capturada_en=datetime.now(UTC).replace(microsecond=0),
-            ph=round(muestra.ph, 2),
-            conductividad_us_cm=round(muestra.ec, 2),
-            turbidez_ntu=round(muestra.turb, 2),
+            ph=ph,
+            conductividad_us_cm=conductividad_us_cm,
+            turbidez_ntu=turbidez_ntu,
         )
 
     def _guardar(self, lectura: LecturaEntrada) -> None:
-        guardar_estado(EstadoEntrada(dispositivo_id=self.dispositivo_id, estado="activo"))
+        self._ultimo_contacto = registrar_contacto(
+            EstadoEntrada(dispositivo_id=self.dispositivo_id, estado="activo")
+        )
         guardar_lectura(lectura)
 
-    async def _monitorear(self, fuente: FuenteSimulada) -> None:
+    async def _monitorear(self, muestras: Iterator[tuple[float, float, float]]) -> None:
         pendiente = None
         while not self._detener.is_set():
             try:
@@ -87,7 +109,7 @@ class Simulacion:
             except TimeoutError:
                 pass
             if pendiente is None:
-                pendiente = self._capturar(fuente)
+                pendiente = self._capturar(*next(muestras))
             try:
                 await run_in_threadpool(self._guardar, pendiente)
             except HTTPException as error:

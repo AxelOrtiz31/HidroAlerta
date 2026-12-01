@@ -1,4 +1,3 @@
-export const UMBRAL_DESCONEXION_MS = 15_000;
 export const UMBRAL_HUECO_MS = 7_500; 
 export const PERIODOS_MINUTOS = [5, 15];
 
@@ -27,17 +26,14 @@ export function ordenarPorCaptura(lecturas = []) {
   return [...lecturas].sort((a, b) => ms(a.capturada_en) - ms(b.capturada_en));
 }
 
-export function calcularEstado(ficha, ahoraMs) {
-  if (!ficha || !ficha.ultimo_contacto) return "sin_datos";
-  const contacto = ms(ficha.ultimo_contacto);
-  if (!Number.isFinite(contacto)) return "sin_datos";
-  if (ahoraMs - contacto >= UMBRAL_DESCONEXION_MS) return "desconectado";
-  return ficha.estado === "fallo" ? "fallo" : "activo";
+export function calcularEstado(ficha) {
+  const estado = ficha?.estado;
+  return Object.hasOwn(ESTADOS, estado) ? estado : "sin_datos";
 }
 
-export function recuentoEstados(fichas = [], ahoraMs) {
+export function recuentoEstados(fichas = []) {
   const recuento = { sin_datos: 0, activo: 0, fallo: 0, desconectado: 0, total: fichas.length };
-  for (const ficha of fichas) recuento[calcularEstado(ficha, ahoraMs)] += 1;
+  for (const ficha of fichas) recuento[calcularEstado(ficha)] += 1;
   return recuento;
 }
 
@@ -88,8 +84,8 @@ export const contarHuecos = (serie) => serie.filter((p) => p.y === null).length;
 export function resumenTablero({ ficha, lecturas, alertas, ahoraMs }) {
   const ventana = ordenarPorCaptura(deduplicar(lecturas));
   return {
-    estado: calcularEstado(ficha, ahoraMs),
-    recuento: recuentoEstados(ficha ? [ficha] : [], ahoraMs),
+    estado: calcularEstado(ficha),
+    recuento: recuentoEstados(ficha ? [ficha] : []),
     fueraDeRango: kpiFueraDeRango(ventana),
     atipicas: kpiAtipicas(ventana),
     pendientes: alertasPendientes(alertas),

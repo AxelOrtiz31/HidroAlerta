@@ -1,0 +1,4 @@
+.ventana-hasta { display: grid; gap: 3px; color: var(--gris-azulado); font-size: 12px; font-weight: 600; }
+.ventana-hasta input { min-height: 38px; padding: 5px 8px; border: 1px solid var(--borde); border-radius: 9px; color: var(--azul-profundo); background: var(--superficie); font: inherit; }
+.ventana-hasta input:focus-visible { outline: 2px solid var(--verde-agua); outline-offset: 2px; }
+.ventana-ayuda { align-self: center; color: var(--gris-azulado); font-size: 12px; }
