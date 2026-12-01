@@ -11,7 +11,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 
 VERSION_PERFIL = "perfil-sintetico-v1"
-VERSION_MODELO = "sustituto-prueba-0"   # el modelo real (Isolation Forest) lo entrega Datos 2
+VERSION_SUSTITUTO = "sustituto-prueba-0"   # se usa solo si no hay modelo entrenado en analitica/modelo/
 PERFIL_V1 = {                            # límites inclusivos del perfil sintético v1
     "ph": (6.0, 8.0),
     "conductividad_us_cm": (300.0, 900.0),
@@ -69,8 +69,9 @@ def _fmt(v):
     return int(v) if float(v).is_integer() else round(v, 2)
 
 
-def evaluar_perfil(ph, ce, tu):
-    """Reglas del perfil v1 + sustituto de ML. Devuelve (fuera_de_rango, motivos, clase_ml)."""
+def evaluar_perfil(ph, ce, tu, detector=None):
+    """Reglas del perfil v1 + modelo ML. Devuelve (fuera_de_rango, motivos, clase_ml, version_modelo).
+    detector = analitica.detector.Detector (Isolation Forest entrenado con datos históricos) o None."""
     valores = {"ph": ph, "conductividad_us_cm": ce, "turbidez_ntu": tu}
     fuera, motivos = [], []
     for campo, (minimo, maximo) in PERFIL_V1.items():
@@ -81,16 +82,25 @@ def evaluar_perfil(ph, ce, tu):
         elif v < minimo:
             fuera.append(campo)
             motivos.append(f"{campo}={_fmt(v)} está debajo del mínimo de demo {_fmt(minimo)}")
-    # Sustituto de ML (NO es el modelo real): solo revisa muestras que pasan las reglas
+    if detector is not None:
+        clase, puntaje = detector.clasificar(ph, ce, tu)
+        if clase == "atipica":
+            motivos.append(f"combinación atípica según el modelo {detector.version} (puntaje {puntaje})")
+        return fuera, motivos, clase, detector.version
+    # Sustituto (NO es el modelo real): solo revisa muestras que pasan las reglas
     d = math.sqrt(((ph - 7.1) / 0.5) ** 2 + ((ce - 600) / 150) ** 2 + ((tu - 4) / 3) ** 2)
     clase = "atipica" if (not fuera and d > 3.5) else "habitual"
-    return fuera, motivos, clase
+    if clase == "atipica":
+        motivos.append("combinación atípica según el modelo (sustituto de prueba)")
+    return fuera, motivos, clase, VERSION_SUSTITUTO
 
 
 class Contrato:
     def __init__(self, token="token-demo-cambiar", fallar=0):
         self.token = token
         self.fallar = fallar               # responder 503 cada N lecturas (prueba de reintentos)
+        self.detector = None               # modelo ML entrenado (lo asigna servidor.py)
+        self.almacen = None                # cliente de Firestore (servidor.py --firestore) o None
         self._contador = 0
         self.dispositivos = {
             "esp32-01": {"fuente_id": "canal-demo", "estado": None, "detalle": None, "ultimo_contacto": None}
@@ -153,31 +163,45 @@ class Contrato:
                 raise ErrorContrato(409, "mismo lectura_id con contenido distinto; se conserva el registro previo")
 
             fuente_id = self.dispositivos[disp_id]["fuente_id"]
-            fuera, motivos, clase = evaluar_perfil(ph, ce, tu)
+            fuera, motivos, clase, version_modelo = evaluar_perfil(ph, ce, tu, self.detector)
             lectura = {
                 "dispositivo_id": disp_id, "lectura_id": lectura_id, "capturada_en": iso(capturada),
                 "ph": ph, "conductividad_us_cm": ce, "turbidez_ntu": tu,
                 "recibida_en": iso(ahora_utc()), "fuente_id": fuente_id, "unidades": UNIDADES,
                 "fuera_de_rango": fuera, "clase_ml": clase,
-                "version_perfil": VERSION_PERFIL, "version_modelo": VERSION_MODELO,
+                "version_perfil": VERSION_PERFIL, "version_modelo": version_modelo,
                 "_normalizada": normalizada, "_capturada_dt": capturada, "_distancia_cm": dist,
             }
             if dist is not None:
                 lectura["distancia_cm"] = dist
-            self.lecturas[clave] = lectura
 
+            alerta = None
             if fuera or clase == "atipica":
                 indicadores, todos = list(fuera), list(motivos)
-                if clase == "atipica":
-                    todos.append("combinación atípica según el modelo (sustituto de prueba)")
-                    if not fuera:
-                        indicadores = ["ph", "conductividad_us_cm", "turbidez_ntu"]
-                self.alertas[clave] = {
+                if clase == "atipica" and not fuera:      # desviación solo multivariable: los tres campos
+                    indicadores = ["ph", "conductividad_us_cm", "turbidez_ntu"]
+                alerta = {
                     "lectura_id": lectura_id, "dispositivo_id": disp_id, "fuente_id": fuente_id,
                     "ubicacion": FUENTES[fuente_id]["ubicacion"], "capturada_en": iso(capturada),
                     "indicadores": indicadores, "motivos": todos,
                     "prioridad": "alta" if fuera else "revision", "estado": "pendiente",
                 }
+
+            # Firestore: lectura y alerta en una sola escritura atómica (estructura del contrato)
+            if self.almacen is not None:
+                from analitica import firestore_datos as fs
+                try:
+                    resultado = fs.crear_lectura(self.almacen, self._publica(lectura), alerta)
+                except Exception as e:                  # sin conexión: la ESP32 debe reintentar
+                    raise ErrorContrato(503, f"Firestore no disponible: {e}")
+                if resultado == "duplicada":
+                    return 200, {"lectura_id": lectura_id, "resultado": "duplicada"}, None
+                if resultado == "conflicto":
+                    raise ErrorContrato(409, "mismo lectura_id con contenido distinto; se conserva el registro previo")
+
+            self.lecturas[clave] = lectura
+            if alerta:
+                self.alertas[clave] = alerta
         return 201, {"lectura_id": lectura_id, "resultado": "creada"}, lectura
 
     def recibir_estado(self, cabecera_auth, datos):
@@ -198,6 +222,12 @@ class Contrato:
         with self.candado:
             d = self.dispositivos[disp_id]
             d["estado"], d["detalle"], d["ultimo_contacto"] = estado, detalle, ahora_utc()
+        if self.almacen is not None:
+            from analitica import firestore_datos as fs
+            try:
+                fs.guardar_estado(self.almacen, disp_id, estado, detalle)
+            except Exception as e:
+                print(f"[firestore] no se pudo guardar el estado: {e}")
         return 200, {"resultado": "registrado"}
 
     # ------------------------------------------------------------ consultas
