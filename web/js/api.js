@@ -69,7 +69,7 @@ export async function consultarSimulacion(dispositivoId, accion) {
   const token = await obtenerToken();
   const { datos } = await consultar(ruta, token, accion ? "POST" : "GET");
   if (typeof datos?.activa !== "boolean") {
-    throw new ErrorConsulta("El servidor devolvió un estado de simulación inválido.", ruta);
+    throw new ErrorConsulta("El servidor devolvió un estado del dispositivo inválido.", ruta);
   }
   return {
     activa: datos.activa,

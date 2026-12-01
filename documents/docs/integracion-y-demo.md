@@ -13,8 +13,8 @@
 ### Control desde el tablero
 
 1. Iniciar FastAPI con un proceso y abrir el tablero con sesión de Supabase Auth. Comprobar que el simulador interno empieza apagado.
-2. Pulsar **Encender simulador** y verificar muestras nuevas de `esp32-01` en Supabase y en el histórico web. Repetir la acción de inicio y comprobar que no se agrega un ciclo paralelo.
-3. Pulsar **Apagar simulador**. Registrar la última muestra y comprobar que no se generan más después de apagarlo. El historial debe seguir disponible.
+2. Pulsar **Encender dispositivo** y verificar muestras nuevas de `esp32-01` en Supabase y en el histórico web. Repetir la acción de inicio y comprobar que no se agrega un ciclo paralelo.
+3. Pulsar **Apagar dispositivo**. Registrar la última muestra y comprobar que no se generan más después de apagarlo. El historial debe seguir disponible.
 
 ### Monitoreo con el ESP32 de Wokwi
 

@@ -2,13 +2,12 @@
 import { consultarSimulacion, consultarTablero } from "./api.js";
 import { crearCanal } from "./realtime.js";
 import { crearGraficas, INDICADORES } from "./graficas.js";
-import { ESTADOS, alertasPendientes, antiguedadSegundos, calcularEstado, deduplicar, resumenTablero } from "./kpi.js";
+import { ESTADOS, antiguedadSegundos, calcularEstado, deduplicar, resumenTablero } from "./kpi.js";
 import { iniciarSesion } from "./sesion.js";
 import { descargarCsv } from "./reporte.js";
 
 const config = window.HIDROALERTA_CONFIG;
 const $ = (id) => document.getElementById(id);
-const parametros = new URLSearchParams(location.search);
 
 const zona = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const desfase = (() => {
@@ -41,22 +40,10 @@ const estado = {
   ultimoError: null,
   enCurso: false,
   pendiente: false,
-  sondeoPausado: false,
 };
 const ahora = () => Date.now() + estado.desfaseServidorMs;
 
-const bitacora = $("bitacora");
-function registrar(texto) {
-  const linea = `${fmtHora.format(new Date())} ${texto}`;
-  console.debug("[HidroAlerta]", linea);
-  if (!bitacora || $("panel-pruebas").hidden) return;
-  const li = document.createElement("li");
-  li.textContent = linea;
-  bitacora.prepend(li);
-  while (bitacora.children.length > 80) bitacora.lastChild.remove();
-}
-
-async function solicitarActualizacion(motivo) {
+async function solicitarActualizacion() {
   if (estado.enCurso) {
     estado.pendiente = true; 
     return;
@@ -65,23 +52,19 @@ async function solicitarActualizacion(motivo) {
   try {
     do {
       estado.pendiente = false;
-      await ciclo(motivo);
-      motivo = "aviso agrupado";
+      await ciclo();
     } while (estado.pendiente);
   } finally {
     estado.enCurso = false;
   }
 }
 
-async function ciclo(motivo) {
+async function ciclo() {
   const generacion = estado.generacion;
   const minutos = estado.minutos;
   try {
     const respuesta = await consultarTablero(config.dispositivoId, minutos);
-    if (generacion !== estado.generacion) {
-      registrar(`respuesta descartada (periodo anterior ${minutos} min)`);
-      return;
-    }
+    if (generacion !== estado.generacion) return;
     if (respuesta.fechaServidorMs) estado.desfaseServidorMs = respuesta.fechaServidorMs - Date.now();
     estado.datos = {
       ficha: respuesta.ficha,
@@ -91,12 +74,10 @@ async function ciclo(motivo) {
     };
     estado.ultimaExitoMs = Date.now();
     estado.ultimoError = null;
-    registrar(`consulta correcta (${motivo}): ${estado.datos.lecturas.length} lecturas, ${estado.datos.alertas.length} alertas`);
     pintarTodo();
   } catch (error) {
     if (generacion !== estado.generacion) return;
     estado.ultimoError = { mensaje: error.message, en: Date.now() };
-    registrar(`fallo de consulta (${motivo}): ${error.message}`);
     pintarConsulta();
   }
 }
@@ -268,7 +249,7 @@ function prepararSimulacion() {
 
   function pintar() {
     boton.disabled = enviando || activa === null;
-    boton.textContent = activa ? "Apagar simulador" : "Encender simulador";
+    boton.textContent = activa ? "Apagar dispositivo" : "Encender dispositivo";
     const estadoActual = activa === null ? "Estado desconocido" : activa ? "Encendido" : "Apagado";
     const textoEstado = enviando ? activa ? "Apagando…" : "Encendiendo…" : estadoActual;
     if (indicador.textContent !== textoEstado) indicador.textContent = textoEstado;
@@ -290,7 +271,7 @@ function prepararSimulacion() {
     } catch (error) {
       if (revision === revisionActual) {
         activa = null;
-        errorEstado = `No se pudo consultar el simulador. ${error.message}`;
+        errorEstado = `No se pudo consultar el dispositivo. ${error.message}`;
       }
     } finally {
       consultando = false;
@@ -311,12 +292,12 @@ function prepararSimulacion() {
       errorEstado = respuesta.error;
     } catch (error) {
       activa = null;
-      errorAccion = `No se pudo ${accion === "iniciar" ? "encender" : "apagar"} el simulador. ${error.message}`;
+      errorAccion = `No se pudo ${accion === "iniciar" ? "encender" : "apagar"} el dispositivo. ${error.message}`;
     } finally {
       enviando = false;
       pintar();
     }
-    solicitarActualizacion("control del simulador");
+    solicitarActualizacion();
     actualizar();
   });
 
@@ -325,15 +306,11 @@ function prepararSimulacion() {
 
 function iniciar() {
   $("zona-horaria").textContent = `Hora local: ${zona} (${desfase})`;
-  $("panel-pruebas").hidden = !parametros.has("pruebas");
-
   if (window.Chart) {
     graficas = crearGraficas(
       Object.fromEntries(INDICADORES.map((i) => [i.campo, $(`grafica-${i.campo}`)])),
       config.limitesDemo,
     );
-  } else {
-    registrar("Chart.js no disponible: se omiten las gráficas");
   }
 
   // Periodo 5/15 min
@@ -341,9 +318,8 @@ function iniciar() {
     radio.addEventListener("change", () => {
       estado.minutos = Number(radio.value);
       estado.generacion += 1;
-      registrar(`periodo cambiado a ${estado.minutos} min`);
       $("estado-consulta").textContent = `Consultando periodo de ${estado.minutos} min…`;
-      solicitarActualizacion("cambio de periodo");
+      solicitarActualizacion();
     });
   }
 
@@ -359,48 +335,36 @@ function iniciar() {
     sin_configurar: "Realtime: sin configurar (solo sondeo)",
     conectando: "Realtime: conectando…",
     conectado: "Realtime: conectado",
-    desconectado: "Realtime: desconectado (sondeo activo)",
     error: "Realtime: sin canal, reintentando (sondeo activo)",
   };
   let espera = null;
   const canal = crearCanal({
     dispositivoId: config.dispositivoId,
-    alInsertar: (tabla, fila) => {
-      registrar(`aviso Realtime INSERT ${tabla} ${fila?.lectura_id ?? ""}`);
+    alInsertar: () => {
       clearTimeout(espera);
-      espera = setTimeout(() => solicitarActualizacion(`aviso ${tabla}`), 250);
+      espera = setTimeout(solicitarActualizacion, 250);
     },
-    alSuscribir: () => {
-      registrar("suscripción Realtime establecida: recuperar ventana completa");
-      solicitarActualizacion("suscripción Realtime");
-    },
+    alSuscribir: solicitarActualizacion,
     alCambiarEstado: (e) => {
       indicador.dataset.estado = e;
       indicador.textContent = etiquetas[e] || e;
-      registrar(`Realtime → ${e}`);
     },
   });
   canal.conectar();
-  $("boton-rt-desconectar").addEventListener("click", () => canal.desconectar());
-  $("boton-rt-conectar").addEventListener("click", () => canal.conectar());
-  $("pausar-sondeo").addEventListener("change", (e) => {
-    estado.sondeoPausado = e.target.checked;
-    registrar(`sondeo ${estado.sondeoPausado ? "pausado" : "reanudado"}`);
-  });
 
   // Sondeo de respaldo cada 5 s (estado y ventana aunque el sensor deje de emitir).
   const actualizarSimulacion = prepararSimulacion();
   actualizarSimulacion();
-  solicitarActualizacion("apertura");
+  solicitarActualizacion();
   setInterval(() => {
     actualizarSimulacion();
-    if (!estado.sondeoPausado) solicitarActualizacion("sondeo");
+    solicitarActualizacion();
   }, config.intervaloSondeoMs);
   setInterval(pintarReloj, 1000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       actualizarSimulacion();
-      solicitarActualizacion("pestaña visible");
+      solicitarActualizacion();
     }
   });
 
@@ -414,9 +378,6 @@ function iniciar() {
     estado: $("sesion-estado"),
     cerrar: $("sesion-cerrar"),
   });
-
-  // Exponer para pruebas manuales en consola.
-  window.hidroalerta = { estado, solicitarActualizacion, alertasPendientes };
 }
 
 iniciar();
