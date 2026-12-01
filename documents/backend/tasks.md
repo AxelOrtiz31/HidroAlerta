@@ -14,6 +14,7 @@ El servidor integrado se inicia desde la raíz con `python main.py` o `python -m
 
 - [ ] **BACKEND-1 · Datos 1 · RF-03, RF-04, RF-18.** Precargar canal y dispositivo. Consultar sus atributos y rechazar un ID desconocido. Dependencia: Proyecto Supabase.
 - [ ] **BACKEND-2 · Datos 1 · RF-05, RF-11, RF-12, RF-17, RF-20.** Crear una lectura con alerta. Probar reenvío idéntico, conflicto y fallo temporal. Comprobar que la lectura y su alerta se confirman juntas y que un duplicado conserva la evaluación original. Dependencia: Contrato y evaluador de rangos.
+  - La migración de nivel se aplicó en Supabase. Una prueba de FastAPI con una transacción revertida verificó diez lecturas, la consulta de nivel actual e histórico, una alerta por posible crecida con sedimentos y otra por nivel alto. El reenvío idéntico devolvió 200 y una distancia distinta para el mismo ID devolvió 409. Quedaron intactos los registros del proyecto.
 - [ ] **BACKEND-3 · Datos 1 · RF-06, RF-07, RF-13, RF-19.** Verificar ficha de estación y consultas de 5 y 15 minutos con datos de captura atrasados. Probar entrega Realtime y recuperación HTTP al reconectar. Dependencia: Lecturas y estados persistidos.
 - [ ] **BACKEND-4 · Datos 1 · RF-01, RF-02, RF-03, RF-04, RF-08, RF-12, RF-14.** Habilitar Supabase Auth y permisos en servidor. Probar CRUD de fuentes y dispositivos, edición de límites, atención de alertas y reporte con datos del periodo. Dependencia: Posterior · demo aceptada.
 

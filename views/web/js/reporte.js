@@ -26,12 +26,12 @@ export function generarCsv({ ficha, lecturas, alertas, minutos, consultadoEn }) 
     fila(["LECTURAS"]),
     fila([
       "lectura_id", "capturada_en", "recibida_en", "ph", "conductividad_us_cm", "turbidez_ntu",
-      "fuera_de_rango", "clase_ml", "version_perfil", "version_modelo",
+      "fuera_de_rango", "clase_ml", "version_perfil", "version_modelo", "distancia_cm", "nivel_cm",
     ]),
     ...ventana.map((l) =>
       fila([
         l.lectura_id, l.capturada_en, l.recibida_en, l.ph, l.conductividad_us_cm, l.turbidez_ntu,
-        l.fuera_de_rango, l.clase_ml, l.version_perfil, l.version_modelo,
+        l.fuera_de_rango, l.clase_ml, l.version_perfil, l.version_modelo, l.distancia_cm, l.nivel_cm,
       ]),
     ),
     "",

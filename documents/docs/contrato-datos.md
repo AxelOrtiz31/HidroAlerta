@@ -13,11 +13,16 @@ Todas las rutas comparten la base `/api/v1` y usan JSON con números finitos y f
   "capturada_en": "2026-11-30T18:00:00Z",
   "ph": 7.1,
   "conductividad_us_cm": 600,
-  "turbidez_ntu": 4
+  "turbidez_ntu": 4,
+  "distancia_cm": 120
 }
 ```
 
 El identificador combina un valor aleatorio por arranque y una secuencia. El firmware sincroniza el reloj antes de iniciar capturas. El servidor añade `recibida_en`, `fuente_id`, unidades, evaluación y versión del perfil. El pH es adimensional. La conductividad se expresa en µS/cm y la turbidez en NTU. Rechazar pH fuera de [0,14], valores negativos en conductividad o turbidez y campos obligatorios ausentes.
+
+`distancia_cm` es opcional y admite de 0 a 400 cm. En la estación de demo, el sensor está a 200 cm del fondo y el servidor calcula `nivel_cm` restando a 200 la distancia a la superficie. Si falta la distancia, es nula o supera 200 cm, la consulta devuelve `nivel_cm: null`. El firmware usa 400 cm para indicar ausencia de eco.
+
+Se genera una alerta **Alta** si el nivel alcanza 150 cm o sube 30 cm o más frente a la lectura válida ya guardada más próxima, con hora de captura anterior, de la misma estación y dentro de los últimos 60 segundos de captura. Si la subida coincide con turbidez superior a 10 NTU, se añade el motivo **Posible crecida con sedimentos**. La alerta agrupa los motivos de la lectura. La llegada tardía de otra muestra conserva las alertas previas. Las reglas de nivel y sus límites son sintéticos.
 
 | Situación | Respuesta |
 |---|---|
@@ -49,10 +54,10 @@ Supabase aloja PostgreSQL. La migración del tablero define estas relaciones en 
 |---|---|
 | `fuentes` | Clave primaria `fuente_id`. Nombre, ubicación, tipo y características del cuerpo de agua. |
 | `dispositivos` | Clave primaria `dispositivo_id` y clave foránea `fuente_id`. Conserva último diagnóstico y contacto. Una fuente puede tener varios dispositivos. |
-| `lecturas` | Clave primaria compuesta `(dispositivo_id, lectura_id)`. Referencias a dispositivo y fuente de captura, tiempos `timestamptz`, tres indicadores numéricos con las unidades fijas del contrato, lista de excesos, `clase_ml`, versiones del perfil y del modelo. |
+| `lecturas` | Clave primaria compuesta `(dispositivo_id, lectura_id)`. Referencias a dispositivo y fuente de captura, tiempos `timestamptz`, tres indicadores numéricos, `distancia_cm` opcional, lista de excesos, `clase_ml`, versiones del perfil y del modelo. |
 | `alertas` | La misma clave compuesta es primaria y foránea hacia `lecturas`. Cada muestra origina como máximo una alerta. Guardar indicadores, motivos, prioridad y estado. La API recupera captura y fuente al unir con la lectura. |
 
-FastAPI valida la muestra y evalúa los rangos de la demo. Usa psycopg para insertar la lectura con su evaluación y, si se supera un umbral, insertar la alerta de prioridad `alta` en la misma transacción. La analítica puede clasificar la medición como `habitual` o `atipica` cuando se integre un modelo. Mientras no esté disponible, `clase_ml` es `null` y los KPI de ML quedan sin evaluación para esa muestra. Ante una colisión de clave, comparar los campos normalizados del mensaje original con los ya persistidos para responder 200 o 409. Un reintento conserva la evaluación original. Responder 201 después del commit.
+FastAPI valida la muestra y evalúa los rangos de la demo, las reglas de nivel e Isolation Forest. Usa psycopg para insertar la lectura y su alerta en la misma transacción. Las alertas por reglas tienen prioridad `alta` y las anomalías de ML sin alertas por reglas tienen prioridad `revision`. Cuando el modelo no está disponible, `clase_ml` es `null` y el KPI de ML excluye esa muestra. Ante una colisión de clave, comparar los campos normalizados con los ya persistidos, incluida la distancia, para responder 200 o 409. Un reintento conserva la evaluación original. Responder 201 después del commit.
 
 El [SQL de la migración del tablero](../../database/migrations/20261130_web_login_dashboard.sql) versiona estas tablas, la fuente y el dispositivo de demo, las políticas de lectura y la publicación de Realtime.
 
@@ -71,7 +76,7 @@ Las tablas tienen Row Level Security (RLS). La [migración de cuentas](../../dat
 | GET | Respuesta JSON |
 |---|---|
 | `/estaciones/esp32-01` | Objeto con `dispositivo_id`, `fuente` (id, nombre, ubicación, tipo, características), `estado`, `ultimo_contacto` y `ultima_lectura` (objeto o null). |
-| `/estaciones/esp32-01/lecturas?minutos=5` | Lista por captura ascendente. Cada objeto extiende la muestra con `recibida_en`, `fuente_id`, `fuera_de_rango` (lista de indicadores), `clase_ml` (habitual, atipica o null), `version_perfil` y `version_modelo`. |
+| `/estaciones/esp32-01/lecturas?minutos=5` | Lista por captura ascendente. Cada objeto incluye `distancia_cm` y `nivel_cm` (número o null), `recibida_en`, `fuente_id`, `fuera_de_rango` (excesos de calidad), `clase_ml` (habitual, atipica o null), `version_perfil` y `version_modelo`. `ultima_lectura` utiliza los mismos campos. |
 | `/estaciones/esp32-01/alertas?minutos=5` | Lista de alertas por captura descendente, con motivos, ubicación, prioridad y estado. |
 
 Para consultas temporales aceptar 5 o 15 minutos (5 por defecto), incluyendo los extremos. `hasta` permite fijar el fin del periodo en una fecha ISO 8601 con zona horaria. En su ausencia se usa la hora UTC del servidor. Responder con listas vacías si no hay datos. Ejemplo de alerta para otra lectura:

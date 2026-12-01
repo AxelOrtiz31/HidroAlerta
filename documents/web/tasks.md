@@ -7,6 +7,8 @@ Registrar evidencia y resultado junto a cada casilla antes de cerrarla.
 
 Se verificó en Node que la tarjeta de lecturas atípicas indica si el periodo está vacío o si contiene lecturas que el modelo aún no ha evaluado. También se comprobó que muestra 0 % con una muestra habitual y 50 % cuando hay una habitual, una atípica y una sin evaluar en el periodo.
 
+Se verificó en Node el flujo del tablero con respuestas simuladas de FastAPI. Una muestra de 152 cm activa la tarjeta de nivel alto, la gráfica interrumpe la serie si una muestra carece de nivel y el detalle identifica «Nivel del agua». La ausencia de nivel en el histórico conserva los recuentos previos de huecos y lecturas fuera de rango. El CSV conserva las columnas anteriores y agrega `distancia_cm` y `nivel_cm`, con celdas vacías para registros sin el dato.
+
 - [ ] **WEB-3 · Web 1 · RF-01, RF-02.** Iniciar sesión con una cuenta aprovisionada. Verificar alta de cliente por el administrador, entrega de contraseña temporal, cambio inicial obligatorio y acceso automático al tablero con la contraseña elegida. Comprobar que el administrador solo llega a **Usuarios** y verificar los contadores y estados de las cuentas. Revisar acceso a un periodo anterior y rechazo de una estación ajena. Dependencia: migración de cuentas, administrador principal y clave privada de Auth.
 
 Se verificó en Supabase que la contraseña nueva permite recuperar una sesión inmediatamente después del cambio. Las pruebas simuladas de interfaz verificaron el destino por rol, el acceso automático y el enlace de recuperación si Auth falla después de guardar. También se comprobó que el tablero respeta el diagnóstico de FastAPI, incluso cuando el último contacto es reciente.

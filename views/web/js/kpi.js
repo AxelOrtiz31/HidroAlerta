@@ -62,13 +62,20 @@ export function antiguedadSegundos(iso, ahoraMs) {
   return Math.max(0, Math.round((ahoraMs - t) / 1000));
 }
 
-export function serieConHuecos(lecturas = [], campo) {
+export function serieConHuecos(lecturas = [], campo, interrumpirSinDato = false) {
   const puntos = [];
   let anterior = null;
   for (const lectura of ordenarPorCaptura(deduplicar(lecturas))) {
     const x = ms(lectura.capturada_en);
     const y = lectura[campo];
-    if (!Number.isFinite(x) || typeof y !== "number" || !Number.isFinite(y)) continue;
+    if (!Number.isFinite(x)) continue;
+    if (!Number.isFinite(y)) {
+      if (interrumpirSinDato && anterior !== null) {
+        puntos.push({ x, y: null });
+        anterior = null;
+      }
+      continue;
+    }
     if (anterior !== null && x - anterior > UMBRAL_HUECO_MS) {
       puntos.push({ x: anterior + (x - anterior) / 2, y: null });
     }

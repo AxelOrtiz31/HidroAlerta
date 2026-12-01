@@ -4,6 +4,7 @@ export const INDICADORES = [
   { campo: "ph", titulo: "pH", unidad: "adimensional", color: "#0E7C86", decimales: 2 },
   { campo: "conductividad_us_cm", titulo: "Conductividad", unidad: "µS/cm", color: "#0B2545", decimales: 0 },
   { campo: "turbidez_ntu", titulo: "Turbidez", unidad: "NTU", color: "#2EC4D6", borde: "#0E7C86", decimales: 1 },
+  { campo: "nivel_cm", titulo: "Nivel del agua", unidad: "cm", color: "#5B6B7F", decimales: 1 },
 ];
 
 const formatoHora = new Intl.DateTimeFormat("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
@@ -37,7 +38,10 @@ function crearGrafica(lienzo, indicador, limites) {
     },
   ];
   if (limites) {
-    if (limites.max !== undefined) datasets.push(linea(limites.max, `Máximo demo ${limites.max}`));
+    if (limites.max !== undefined) {
+      const etiqueta = indicador.campo === "nivel_cm" ? "Nivel alto desde" : "Máximo demo";
+      datasets.push(linea(limites.max, `${etiqueta} ${limites.max}`));
+    }
     if (limites.min !== undefined && limites.min > 0) datasets.push(linea(limites.min, `Mínimo demo ${limites.min}`));
   }
 
@@ -77,7 +81,7 @@ function crearGrafica(lienzo, indicador, limites) {
           title: { display: true, text: `${indicador.titulo} (${indicador.unidad})`, font: fuente, color: "#5B6B7F" },
           grid: { color: "rgba(91,107,127,0.12)" },
           grace: "8%",
-          ...(indicador.campo === "turbidez_ntu" ? { min: 0 } : {}),
+          ...(["turbidez_ntu", "nivel_cm"].includes(indicador.campo) ? { min: 0 } : {}),
         },
       },
     },
@@ -93,7 +97,7 @@ export function crearGraficas(contenedores, limitesDemo) {
   const actualizar = (lecturas, desdeMs, hastaMs) => {
     const huecos = {};
     for (const { indicador, chart } of graficas) {
-      const serie = serieConHuecos(lecturas, indicador.campo);
+      const serie = serieConHuecos(lecturas, indicador.campo, indicador.campo === "nivel_cm");
       huecos[indicador.campo] = serie.filter((p) => p.y === null).length;
       chart.data.datasets[0].data = serie;
       for (const ds of chart.data.datasets.slice(1)) {
