@@ -1,4 +1,4 @@
-(async function () {
+(function () {
   const A = window.HidroAuth;
   const form = document.getElementById('formulario-login');
   const nombre = document.getElementById('nombre');
@@ -60,6 +60,7 @@
     mensaje.classList.remove('mensaje--ok');
   }
 
+  // Estos controles no dependen de Supabase: se activan siempre, primero.
   cambiar.addEventListener('click', () => {
     poner(form.dataset.modo === 'entrar' ? 'registro' : 'entrar');
   });
@@ -173,8 +174,7 @@
     liberar();
   }
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  form.addEventListener('submit', async () => {
     mensaje.textContent = '';
     mensaje.classList.remove('mensaje--ok');
 
@@ -201,6 +201,4 @@
       liberar();
     }
   });
-
-  poner('entrar');
 })();
