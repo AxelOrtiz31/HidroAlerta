@@ -18,6 +18,19 @@
       })
     : null;
 
+  function crearClienteRegistro() {
+    if (!supabaseDisponible) return null;
+    // El alta recibe una sesión cuando Confirm email está apagado. Aislarla
+    // impide que el formulario de registro la persista o la reutilice.
+    return window.supabase.createClient(url, clave, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    });
+  }
+
   async function usuario() {
     if (!cliente) return null;
     const { data, error } = await cliente.auth.getUser();
@@ -40,6 +53,7 @@
 
   window.HidroAuth = {
     cliente,
+    crearClienteRegistro,
     disponible: supabaseDisponible,
     usuario,
     cerrarSesion,

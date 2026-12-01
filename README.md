@@ -31,7 +31,7 @@ python3 -m venv .venv
 .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Si el entorno virtual ya tiene las dependencias, basta el último comando. Abre `http://127.0.0.1:8000/`, selecciona **Crear cuenta** y registra una cuenta de prueba. Para la demo, **Confirm email** está desactivado temporalmente en Supabase. El alta abre una sesión de inmediato. Para comprobar el inicio de sesión, cierra sesión y vuelve a entrar con el mismo correo y contraseña.
+Si el entorno virtual ya tiene las dependencias, basta el último comando. Abre `http://127.0.0.1:8000/`, selecciona **Crear cuenta** y registra una cuenta de prueba. Para la demo, **Confirm email** está desactivado temporalmente en Supabase. Después del alta, la aplicación vuelve a **Iniciar sesión** con el correo precargado. Escribe tu contraseña y pulsa **Iniciar sesión** para abrir el tablero.
 
 Cuando se reactive **Confirm email**, agrega `http://127.0.0.1:8000/` a **Authentication → URL Configuration → Redirect URLs** y usa un buzón al que tengas acceso. Con el servicio integrado de Supabase, el buzón debe pertenecer al equipo del proyecto. [Enviar correos con Supabase Auth](https://supabase.com/docs/guides/auth/auth-smtp)
 

@@ -137,7 +137,8 @@
       return liberar();
     }
 
-    const { data, error } = await A.cliente.auth.signUp({
+    const clienteRegistro = A.crearClienteRegistro();
+    const { data, error } = await clienteRegistro.auth.signUp({
       email: correo.value.trim(),
       password: clave.value,
       options: {
@@ -158,9 +159,25 @@
       return liberar();
     }
 
-    // Sin confirmacion de correo: Supabase ya devuelve la sesion
+    // Sin confirmación de correo, Supabase devuelve una sesión temporal.
+    // Cerrar solo esta sesión y nunca persistirla en el cliente de login.
     if (data.session) {
-      location.replace(A.PAGINA_DASHBOARD);
+      let errorCierre = null;
+      try {
+        const { error } = await clienteRegistro.auth.signOut({ scope: 'local' });
+        errorCierre = error;
+      } catch (error) {
+        errorCierre = error;
+      }
+
+      clave.value = '';
+      confirmar.value = '';
+      poner('entrar', true);
+      mensaje.textContent = errorCierre
+        ? 'La cuenta se creó, pero no se confirmó el cierre de la sesión temporal. Inicia sesión desde aquí; esa sesión no se guardó en este navegador.'
+        : 'Cuenta creada. Ya puedes iniciar sesión con tu correo y contraseña.';
+      mensaje.classList.add('mensaje--ok');
+      liberar();
       return;
     }
 
