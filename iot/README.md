@@ -1,6 +1,8 @@
 # iot · Monitoreo de calidad y nivel del agua (HidroAlerta)
 
-Estación virtual `esp32-01` del canal `canal-demo`: pH, conductividad, turbidez y nivel del agua, con alertas al instante. **Todas las mediciones son simuladas.** Cumple el [contrato](../docs/contrato-datos.md), la [especificación](spec.md) y las [tareas](tasks.md) de esta carpeta.
+Estación virtual `esp32-01` del canal `canal-demo`: pH, conductividad, turbidez y nivel del agua, con alertas al instante. **Todas las mediciones son simuladas.** Consulta el [contrato](../documents/docs/contrato-datos.md), la [especificación](../documents/iot/spec.md) y las [tareas](../documents/iot/tasks.md).
+
+Para enviar lecturas a Supabase y al tablero autenticado, usa la instancia FastAPI descrita en el [README principal](../README.md#integración-de-la-demo). En la copia privada del firmware, configura `BACKEND_URL` con su URL HTTPS terminada en `/api/v1`, `DEVICE_TOKEN` con el valor del servidor, `USAR_HTTP 1` y `USAR_MQTT 0`. Después inicia el circuito desde Wokwi. Los comandos de abajo corresponden al servidor IoT de pruebas.
 
 ```
                       ┌── MQTT (broker.hivemq.com, tema agua/rodrigo123/datos) ──┐

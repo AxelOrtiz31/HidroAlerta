@@ -1,5 +1,5 @@
 // Tablero HidroAlerta · orquestación de consultas, Realtime, sondeo y vista.
-import { consultarTablero } from "./api.js";
+import { consultarSimulacion, consultarTablero } from "./api.js";
 import { crearCanal } from "./realtime.js";
 import { crearGraficas, INDICADORES } from "./graficas.js";
 import { ESTADOS, alertasPendientes, antiguedadSegundos, calcularEstado, deduplicar, resumenTablero } from "./kpi.js";
@@ -255,6 +255,74 @@ function pintarReloj() {
   }
 }
 
+function prepararSimulacion() {
+  const boton = $("boton-simulacion");
+  const indicador = $("simulacion-estado");
+  const aviso = $("simulacion-error");
+  let activa = null;
+  let consultando = false;
+  let enviando = false;
+  let revision = 0;
+  let errorEstado = "";
+  let errorAccion = "";
+
+  function pintar() {
+    boton.disabled = enviando || activa === null;
+    boton.textContent = activa ? "Apagar simulador" : "Encender simulador";
+    const estadoActual = activa === null ? "Estado desconocido" : activa ? "Encendido" : "Apagado";
+    const textoEstado = enviando ? activa ? "Apagando…" : "Encendiendo…" : estadoActual;
+    if (indicador.textContent !== textoEstado) indicador.textContent = textoEstado;
+    const textoAviso = errorAccion || errorEstado;
+    if (aviso.textContent !== textoAviso) aviso.textContent = textoAviso;
+    aviso.hidden = !textoAviso;
+  }
+
+  async function actualizar() {
+    if (consultando || enviando) return;
+    const revisionActual = revision;
+    consultando = true;
+    try {
+      const respuesta = await consultarSimulacion(config.dispositivoId);
+      if (revision === revisionActual) {
+        activa = respuesta.activa;
+        errorEstado = respuesta.error;
+      }
+    } catch (error) {
+      if (revision === revisionActual) {
+        activa = null;
+        errorEstado = `No se pudo consultar el simulador. ${error.message}`;
+      }
+    } finally {
+      consultando = false;
+      pintar();
+    }
+  }
+
+  boton.addEventListener("click", async () => {
+    if (enviando || activa === null) return;
+    const accion = activa ? "detener" : "iniciar";
+    revision += 1;
+    enviando = true;
+    errorAccion = "";
+    pintar();
+    try {
+      const respuesta = await consultarSimulacion(config.dispositivoId, accion);
+      activa = respuesta.activa;
+      errorEstado = respuesta.error;
+    } catch (error) {
+      activa = null;
+      errorAccion = `No se pudo ${accion === "iniciar" ? "encender" : "apagar"} el simulador. ${error.message}`;
+    } finally {
+      enviando = false;
+      pintar();
+    }
+    solicitarActualizacion("control del simulador");
+    actualizar();
+  });
+
+  return actualizar;
+}
+
 function iniciar() {
   $("zona-horaria").textContent = `Hora local: ${zona} (${desfase})`;
   $("panel-pruebas").hidden = !parametros.has("pruebas");
@@ -321,13 +389,19 @@ function iniciar() {
   });
 
   // Sondeo de respaldo cada 5 s (estado y ventana aunque el sensor deje de emitir).
+  const actualizarSimulacion = prepararSimulacion();
+  actualizarSimulacion();
   solicitarActualizacion("apertura");
   setInterval(() => {
+    actualizarSimulacion();
     if (!estado.sondeoPausado) solicitarActualizacion("sondeo");
   }, config.intervaloSondeoMs);
   setInterval(pintarReloj, 1000);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) solicitarActualizacion("pestaña visible");
+    if (!document.hidden) {
+      actualizarSimulacion();
+      solicitarActualizacion("pestaña visible");
+    }
   });
 
   iniciarSesion({

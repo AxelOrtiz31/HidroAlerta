@@ -1,6 +1,6 @@
 # Contrato de integración v1
 
-Base de todas las rutas: `/api/v1`. JSON con números finitos y fechas ISO 8601 en UTC. Fuente ficticia `canal-demo`, tipo canal de riego, ubicación “Valle de demostración, México”, característica “cauce superficial simulado”. Dispositivo virtual `esp32-01`. El servidor resuelve su fuente desde el registro. Las escrituras requieren `Authorization: Bearer <DEVICE_TOKEN>`. La demo expone consultas de datos sintéticos. Para el acceso institucional posterior se verificará el token de Supabase Auth en FastAPI.
+Todas las rutas comparten la base `/api/v1` y usan JSON con números finitos y fechas ISO 8601 en UTC. Fuente ficticia `canal-demo`, tipo canal de riego, ubicación “Valle de demostración, México”, característica “cauce superficial simulado”. Dispositivo virtual `esp32-01`. El servidor resuelve su fuente desde el registro. El dispositivo usa `Authorization: Bearer <DEVICE_TOKEN>` para la ingesta. El tablero usa un token de Supabase Auth para las consultas y el control de la simulación.
 
 ## Enviar una muestra
 
@@ -39,7 +39,7 @@ Respuesta 200 con `{"resultado":"registrado"}`. Un fallo de sensor omite esa mue
 
 ## Persistencia y consulta
 
-Supabase aloja PostgreSQL. Las relaciones propuestas en el esquema `public` son las siguientes.
+Supabase aloja PostgreSQL. La migración del tablero define estas relaciones en el esquema `public`.
 
 | Tabla | Claves, valores y relación |
 |---|---|
@@ -48,7 +48,11 @@ Supabase aloja PostgreSQL. Las relaciones propuestas en el esquema `public` son 
 | `lecturas` | Clave primaria compuesta `(dispositivo_id, lectura_id)`. Referencias a dispositivo y fuente de captura, tiempos `timestamptz`, tres indicadores numéricos con las unidades fijas del contrato, lista de excesos, `clase_ml`, versiones del perfil y del modelo. |
 | `alertas` | La misma clave compuesta es primaria y foránea hacia `lecturas`. Cada muestra origina como máximo una alerta. Guardar indicadores, motivos, prioridad y estado. La API recupera captura y fuente al unir con la lectura. |
 
-FastAPI valida la muestra y ejecuta el modelo en Python. La predicción clasifica la medición recibida como `habitual` o `atipica`. PostgreSQL guarda ese resultado con su versión. En una sola transacción, insertar la lectura con su evaluación y, si procede, insertar la alerta con prioridad `alta` por exceso de umbral o `revision` si el único motivo es ML. Ante una colisión de clave, comparar los campos normalizados del mensaje original con los ya persistidos para responder 200 o 409. Un reintento conserva la predicción original aunque cambie el modelo. Responder 201 después del commit.
+FastAPI valida la muestra y evalúa los rangos de la demo. Usa psycopg para insertar la lectura con su evaluación y, si se supera un umbral, insertar la alerta de prioridad `alta` en la misma transacción. La analítica puede clasificar la medición como `habitual` o `atipica` cuando se integre un modelo. Mientras no esté disponible, `clase_ml` es `null` y los KPI de ML quedan sin evaluación para esa muestra. Ante una colisión de clave, comparar los campos normalizados del mensaje original con los ya persistidos para responder 200 o 409. Un reintento conserva la evaluación original. Responder 201 después del commit.
+
+El [SQL de la migración del tablero](../../database/migrations/20261130_web_login_dashboard.sql) versiona estas tablas, la fuente y el dispositivo de demo, las políticas de lectura y la publicación de Realtime.
+
+El [script de diseño institucional](../../database/hidro_alerta_supabase.sql) define `lecturas` y `alertas` con otra estructura. Para preparar la demo en un proyecto nuevo, aplica la migración del tablero. Un proyecto que ya use el esquema institucional necesita una migración de compatibilidad antes de servir este contrato.
 
 Indexar lecturas por `(dispositivo_id, capturada_en)`. Seleccionar la última muestra según captura y ordenar el histórico por esa misma fecha. La llegada tardía de una lectura se refleja en su periodo original.
 
@@ -56,14 +60,14 @@ Indexar lecturas por `(dispositivo_id, capturada_en)`. Seleccionar la última mu
 
 Publicar `public.lecturas` y `public.alertas` en `supabase_realtime`. Con la URL del proyecto y su clave publicable, el navegador escucha eventos `postgres_changes` de tipo `INSERT` para el dispositivo seleccionado. Cada aviso solicita actualizar la vista desde FastAPI. Agrupar avisos concurrentes de lectura y alerta. Al abrir el tablero y al restablecer la suscripción, recuperar la ventana completa por HTTP para incorporar los cambios ocurridos durante el corte. [Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes)
 
-Activar Row Level Security (RLS) en las tablas expuestas. Para esta demo conceder al rol `anon` solo `SELECT` de lecturas y alertas y restringir ambas políticas al dispositivo sintético `esp32-01`. La suscripción solo puede recibir las filas autorizadas. El backend usa una conexión privada con permisos de ingesta y consulta. El ESP32 únicamente posee su token de dispositivo. [Políticas de acceso por fila](https://supabase.com/docs/guides/database/postgres/row-level-security)
+Las tablas tienen Row Level Security (RLS). Para Realtime, el rol `authenticated` puede consultar lecturas y alertas del dispositivo sintético `esp32-01`; la suscripción utiliza la sesión del tablero. El backend usa una conexión privada con permisos de ingesta y consulta. El ESP32 únicamente posee su token de dispositivo. Un sondeo de cinco segundos actualiza la vista cuando el canal se interrumpe. [Políticas de acceso por fila](https://supabase.com/docs/guides/database/postgres/row-level-security)
 
 ### Consultas HTTP
 
 | GET | Respuesta JSON |
 |---|---|
 | `/estaciones/esp32-01` | Objeto con `dispositivo_id`, `fuente` (id, nombre, ubicación, tipo, características), `estado`, `ultimo_contacto` y `ultima_lectura` (objeto o null). |
-| `/estaciones/esp32-01/lecturas?minutos=5` | Lista por captura ascendente. Cada objeto extiende la muestra con `recibida_en`, `fuente_id`, `fuera_de_rango` (lista de indicadores), `clase_ml` (habitual o atipica), `version_perfil` y `version_modelo`. |
+| `/estaciones/esp32-01/lecturas?minutos=5` | Lista por captura ascendente. Cada objeto extiende la muestra con `recibida_en`, `fuente_id`, `fuera_de_rango` (lista de indicadores), `clase_ml` (habitual, atipica o null), `version_perfil` y `version_modelo`. |
 | `/estaciones/esp32-01/alertas?minutos=5` | Lista de alertas por captura descendente, con motivos, ubicación, prioridad y estado. |
 
 Para consultas temporales aceptar 5 o 15 minutos (5 por defecto), medidos desde la hora UTC del servidor, incluyendo los extremos. Responder con listas vacías si no hay datos. Ejemplo de alerta para otra lectura:
@@ -73,3 +77,15 @@ Para consultas temporales aceptar 5 o 15 minutos (5 por defecto), medidos desde 
 ```
 
 Una desviación exclusivamente multivariable indica los tres campos evaluados. Si coinciden reglas y ML, conservar ambos motivos en el mismo objeto.
+
+### Control de la simulación desde el tablero
+
+Las rutas requieren la sesión de Supabase Auth y devuelven `{"activa":true}` o `{"activa":false}` según el estado confirmado por FastAPI. La respuesta puede incluir un campo `error` con un diagnóstico. Se admite un único proceso servidor para compartir este estado y el control es común a los usuarios del tablero de demo.
+
+| Método y ruta | Resultado |
+|---|---|
+| `GET /estaciones/{id}/simulacion` | Consultar el estado del simulador Python interno. |
+| `POST /estaciones/{id}/simulacion/iniciar` | Iniciar la generación de una muestra cada cinco segundos. |
+| `POST /estaciones/{id}/simulacion/detener` | Detener la generación de muestras. El histórico sigue consultable. |
+
+Estas rutas controlan el simulador interno de FastAPI. Para usar el ESP32, se inicia el proyecto desde Wokwi y se configura el firmware para que envíe HTTPS a FastAPI.

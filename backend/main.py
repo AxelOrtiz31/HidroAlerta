@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -18,6 +19,9 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from backend.ingesta import router as ingesta_router
+from backend.simulacion import Simulacion
+
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
 load_dotenv(ROOT / ".env")
@@ -27,7 +31,19 @@ SUPABASE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_KEY"
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 DEVICE_ID = os.getenv("DISPOSITIVO_ID", "esp32-01")
 
-app = FastAPI(title="HidroAlerta", version="1.0.0")
+simulacion = Simulacion(DEVICE_ID)
+
+
+@asynccontextmanager
+async def ciclo_de_vida(_app: FastAPI):
+    try:
+        yield
+    finally:
+        await simulacion.detener()
+
+
+app = FastAPI(title="HidroAlerta", version="1.0.0", lifespan=ciclo_de_vida)
+app.include_router(ingesta_router)
 
 
 def _jwt_role(key: str) -> str | None:
@@ -51,7 +67,7 @@ def _is_public_key(key: str) -> bool:
 @app.get("/config-entorno.js", include_in_schema=False)
 def config_entorno() -> Response:
     key = SUPABASE_KEY if _is_public_key(SUPABASE_KEY) else ""
-    settings = {"supabaseUrl": SUPABASE_URL, "supabasePublishableKey": key}
+    settings = {"supabaseUrl": SUPABASE_URL, "supabasePublishableKey": key, "dispositivoId": DEVICE_ID}
     script = "window.HIDROALERTA_CONFIG = Object.assign(window.HIDROALERTA_CONFIG || {}, "
     script += json.dumps(settings) + ");\n"
     return Response(script, media_type="text/javascript", headers={"Cache-Control": "no-store"})
@@ -90,6 +106,29 @@ def connection():
         raise HTTPException(status_code=503, detail="No se pudo conectar con PostgreSQL.") from None
 
 
+def verificar_estacion_demo(dispositivo_id: str) -> None:
+    if dispositivo_id != DEVICE_ID:
+        raise HTTPException(status_code=404, detail="No se encontró la estación solicitada.")
+
+
+@app.get("/api/v1/estaciones/{dispositivo_id}/simulacion")
+async def estado_simulacion(dispositivo_id: str, _user=Depends(require_user)):
+    verificar_estacion_demo(dispositivo_id)
+    return simulacion.estado()
+
+
+@app.post("/api/v1/estaciones/{dispositivo_id}/simulacion/iniciar")
+async def iniciar_simulacion(dispositivo_id: str, _user=Depends(require_user)):
+    verificar_estacion_demo(dispositivo_id)
+    return await simulacion.iniciar()
+
+
+@app.post("/api/v1/estaciones/{dispositivo_id}/simulacion/detener")
+async def detener_simulacion(dispositivo_id: str, _user=Depends(require_user)):
+    verificar_estacion_demo(dispositivo_id)
+    return await simulacion.detener()
+
+
 def json_value(value: Any) -> Any:
     if isinstance(value, Decimal):
         return float(value)
@@ -105,7 +144,12 @@ def row_dict(cursor: psycopg.Cursor[Any], record: tuple[Any, ...]) -> dict[str, 
 def get_device(cursor: psycopg.Cursor[Any], device_id: str) -> dict[str, Any]:
     cursor.execute(
         """
-        SELECT d.dispositivo_id, d.fuente_id, d.estado, d.ultimo_contacto,
+        SELECT d.dispositivo_id, d.fuente_id,
+               CASE
+                   WHEN d.ultimo_contacto IS NULL THEN 'sin_datos'
+                   WHEN d.ultimo_contacto <= now() - interval '15 seconds' THEN 'desconectado'
+                   ELSE d.estado
+               END AS estado, d.ultimo_contacto,
                d.detalle, f.nombre, f.ubicacion, f.tipo, f.caracteristicas
         FROM public.dispositivos AS d
         JOIN public.fuentes AS f USING (fuente_id)
@@ -140,8 +184,7 @@ def validate_window(minutes: int) -> int:
 
 @app.get("/api/v1/estaciones/{dispositivo_id}")
 def get_station(dispositivo_id: str, _user: dict[str, Any] = Depends(require_user)):
-    if dispositivo_id != DEVICE_ID:
-        raise HTTPException(status_code=404, detail="No se encontró la estación solicitada.")
+    verificar_estacion_demo(dispositivo_id)
     with connection() as conn, conn.cursor() as cursor:
         station = get_device(cursor, dispositivo_id)
         cursor.execute(
@@ -166,8 +209,7 @@ def get_readings(
     _user: dict[str, Any] = Depends(require_user),
 ):
     minutes = validate_window(minutos)
-    if dispositivo_id != DEVICE_ID:
-        raise HTTPException(status_code=404, detail="No se encontró la estación solicitada.")
+    verificar_estacion_demo(dispositivo_id)
     with connection() as conn, conn.cursor() as cursor:
         get_device(cursor, dispositivo_id)
         cursor.execute(
@@ -191,8 +233,7 @@ def get_alerts(
     _user: dict[str, Any] = Depends(require_user),
 ):
     minutes = validate_window(minutos)
-    if dispositivo_id != DEVICE_ID:
-        raise HTTPException(status_code=404, detail="No se encontró la estación solicitada.")
+    verificar_estacion_demo(dispositivo_id)
     with connection() as conn, conn.cursor() as cursor:
         get_device(cursor, dispositivo_id)
         cursor.execute(

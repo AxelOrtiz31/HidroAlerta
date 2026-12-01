@@ -10,10 +10,18 @@
 
 ## Guion reproducible
 
-1. Precargar la fuente y registrar el ESP32. Abrir el tablero vacío y verificar “Sin datos”. Arrancar el simulador con entradas cercanas a 7,1, 600 µS/cm y 4 NTU.
+### Control desde el tablero
+
+1. Iniciar FastAPI con un proceso y abrir el tablero con sesión de Supabase Auth. Comprobar que el simulador interno empieza apagado.
+2. Pulsar **Encender simulador** y verificar muestras nuevas de `esp32-01` en Supabase y en el histórico web. Repetir la acción de inicio y comprobar que no se agrega un ciclo paralelo.
+3. Pulsar **Apagar simulador**. Registrar la última muestra y comprobar que no se generan más después de apagarlo. El historial debe seguir disponible.
+
+### Monitoreo con el ESP32 de Wokwi
+
+1. Usar la estación precargada. Apagar el simulador interno y abrir el tablero autenticado. Configurar `BACKEND_URL` para HTTPS y `DEVICE_TOKEN` en la copia privada del firmware. Iniciar el circuito desde Wokwi con entradas cercanas a 7,1, 600 µS/cm y 4 NTU.
 2. Mantener las entradas durante tres ciclos. Verificar estado activo y lecturas separadas por cinco segundos. Subir solo la turbidez a 35 NTU. Cronometrar desde el cambio hasta la alerta visible (máximo 15 s). Abrir el detalle y explicar qué canal se priorizaría para inspección.
 3. Recargar y consultar el mismo evento. Reenviar su mensaje con el mismo ID. Comprobar un registro y una sola alerta. Desconectar únicamente el canal Realtime del navegador y confirmar que el sondeo sigue mostrando las lecturas. Reconectar y comprobar que la consulta recupera el histórico sin duplicados. Alternar los dos periodos y comparar los KPI con los recuentos.
-4. Reproducir la combinación atípica reservada y validada en el ensayo de analítica. Leer por separado el resultado del modelo y el de los rangos.
+4. Confirmar que las alertas indican el umbral superado. Mientras el modelo no esté integrado, las muestras deben quedar sin evaluación de ML.
 5. Interrumpir la conexión durante cuatro ciclos manteniendo el simulador encendido. Verificar desconexión, recuperar el enlace y comprobar las muestras anteriores con sus horas originales. Inyectar el fallo de conductividad y verificar diagnóstico y recuperación.
 6. Guardar tiempos, ID de muestra y capturas junto a cada tarea probada. Explicar al jurado que un cambio observado apoya la priorización de una inspección y que la estación y sus umbrales son simulados.
 
