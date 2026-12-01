@@ -1,3 +1,5 @@
+body.verificando { visibility: hidden; }
+
 @font-face { font-family: "Space Grotesk"; font-weight: 400; font-display: swap; src: url("../fonts/space-grotesk-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Space Grotesk"; font-weight: 500; font-display: swap; src: url("../fonts/space-grotesk-latin-500-normal.woff2") format("woff2"); }
 @font-face { font-family: "Space Grotesk"; font-weight: 700; font-display: swap; src: url("../fonts/space-grotesk-latin-700-normal.woff2") format("woff2"); }
@@ -197,3 +199,5 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
   .ficha div { grid-template-columns: 1fr; gap: 0; }
   .indicador__valor { font-size: 34px; }
 }
+:root { color-scheme: light; }
+body.verificando { visibility: hidden; }

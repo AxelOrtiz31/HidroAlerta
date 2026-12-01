@@ -20,6 +20,18 @@ Wokwi simula un circuito y ejecuta firmware de ESP32 en el navegador. Tres poten
 | Persistencia | PostgreSQL en Supabase relaciona fuentes, dispositivos, lecturas y alertas mediante claves foráneas. Cada lectura conserva la predicción de anomalía y la versión del modelo. Una transacción evita duplicados y escrituras parciales. |
 | Consulta | Supabase Realtime avisa al tablero de las inserciones de lecturas y alertas. El navegador consulta FastAPI al recibir el aviso y mantiene la actualización periódica del estado y el respaldo por sondeo. Tarjetas y gráficas usan tiempos de captura, mientras el estado de conexión usa tiempos de recepción. |
 
+## Registro web (RF-01)
+
+El usuario se registra e inicia sesión desde `/` con correo y contraseña mediante Supabase Auth. La aplicación envía el token de acceso al consultar FastAPI, y la API valida el token antes de entregar datos. Los usuarios nuevos se guardan en `auth.users`.
+
+En intentos previos, Auth devolvió HTTP 400 con `email_address_invalid` y luego HTTP 429 con `over_email_send_rate_limit`. El formulario valida localmente el formato, distingue los códigos `email_address_invalid` y `email_address_not_authorized`, y comunica los límites de envío. [Pruebas de Supabase Auth](https://supabase.com/docs/guides/auth/testing-auth-flows) · [Límites de Supabase Auth](https://supabase.com/docs/guides/auth/rate-limits)
+
+La [especificación web](../web/spec.md) define los resultados esperados y las [tareas web](../web/tasks.md) registran la evidencia del diagnóstico.
+
+Para la demo se desactivó temporalmente **Confirm email** en Supabase Auth. La API confirmó el alta, el inicio de sesión posterior con la misma cuenta y el cierre de sesión; una consulta a `auth.users` confirmó la persistencia de la cuenta. El envío y la recepción de correo no forman parte de este flujo temporal. La prueba en navegador y la verificación de roles/permisos siguen pendientes.
+
+Después de la demo se debe reactivar **Confirm email** antes de abrir el registro al público, configurar y verificar el envío de correo, y permitir en Supabase Auth las URLs de retorno locales y del despliegue. Con la confirmación activa, el enlace vuelve al origen del formulario y el tablero solo se abre cuando existe una sesión válida.
+
 ## Alcance posterior
 
 El catálogo de requisitos distingue registro y permisos, administración, edición de rangos, seguimiento y reportes de las funciones comprometidas para la demo. Las ampliaciones usarán las mismas identidades de fuente y dispositivo. El [catálogo](requisitos-funcionales.md) gobierna las prioridades y la [guía](integracion-y-demo.md) establece las pruebas cruzadas.

@@ -1,37 +1,49 @@
-// Cliente de Supabase y utilidades de sesion, compartidas por el login y el dashboard.
-// Orden de carga: vendor/supabase-js, config-entorno.js, auth.js
+// Cliente público de Supabase Auth. La clave llega del servidor y nunca se
+// incluye en el repositorio. No se acepta una service_role/secret key.
 (function () {
-  const cfg = window.HIDROALERTA_CONFIG || {};
-  const SUPABASE_URL = cfg.supabaseUrl;
-  const SUPABASE_KEY = cfg.supabasePublishableKey;
+  const configuracion = window.HIDROALERTA_CONFIG || {};
+  const url = configuracion.supabaseUrl;
+  const clave = configuracion.supabasePublishableKey;
+  const paginaLogin = "/";
+  const paginaDashboard = "/interfaces/dashboard.html";
+  const supabaseDisponible = Boolean(
+    window.supabase?.createClient &&
+    typeof url === "string" && url.startsWith("https://") &&
+    typeof clave === "string" && clave.length > 0
+  );
 
-  const PAGINA_LOGIN = '/';
-  const PAGINA_DASHBOARD = '/interfaces/dashboard.html'; // cambia dashboard.html por el nombre real de tu archivo en interfaces/
+  const cliente = supabaseDisponible
+    ? window.supabase.createClient(url, clave, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+      })
+    : null;
 
-  if (!SUPABASE_URL || !SUPABASE_KEY) {
-    console.error('HidroAlerta: falta SUPABASE_URL o SUPABASE_PUBLISHABLE_KEY (revisa el .env y reinicia el servidor).');
-    return; // window.HidroAuth queda sin definir; el login lo avisa en pantalla
-  }
-
-  const cliente = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true },
-  });
-
-  // Devuelve el usuario validado contra Supabase, o null.
-  // Si la sesion guardada ya no es valida, la limpia para evitar ciclos de redireccion.
   async function usuario() {
+    if (!cliente) return null;
     const { data, error } = await cliente.auth.getUser();
-    if (error || !data || !data.user) {
-      await cliente.auth.signOut({ scope: 'local' });
-      return null;
+    if (error) {
+      if (error.name === "AuthSessionMissingError" || error.status === 401) {
+        await cliente.auth.signOut({ scope: "local" });
+        return null;
+      }
+      throw error;
     }
-    return data.user;
+    return data?.user || null;
   }
 
   async function cerrarSesion() {
-    await cliente.auth.signOut();
-    location.replace(PAGINA_LOGIN);
+    if (!cliente) return;
+    const { error } = await cliente.auth.signOut();
+    if (error) throw error;
+    location.replace(paginaLogin);
   }
 
-  window.HidroAuth = { cliente, usuario, cerrarSesion, PAGINA_LOGIN, PAGINA_DASHBOARD };
+  window.HidroAuth = {
+    cliente,
+    disponible: supabaseDisponible,
+    usuario,
+    cerrarSesion,
+    PAGINA_LOGIN: paginaLogin,
+    PAGINA_DASHBOARD: paginaDashboard,
+  };
 })();

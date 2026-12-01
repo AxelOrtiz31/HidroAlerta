@@ -1,27 +1,3 @@
-from pathlib import Path
+"""Punto de entrada web. Ejecutar desde la raíz del repositorio."""
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
-
-from config_entorno import router as router_config
-
-BASE = Path(__file__).resolve().parent
-
-app = FastAPI(title="HidroAlerta")
-
-# Sirve /config-entorno.js con la URL y la clave publica de Supabase (desde el .env)
-app.include_router(router_config)
-
-# Solo carpetas publicas: nunca montes toda la carpeta del proyecto
-for carpeta in ("css", "js", "vendor", "img", "fonts", "interfaces"):
-    ruta = BASE / carpeta
-    if ruta.is_dir():
-        app.mount(f"/{carpeta}", StaticFiles(directory=ruta, html=True), name=carpeta)
-
-
-# Pagina inicial: el login
-@app.get("/", include_in_schema=False)
-@app.get("/index.html", include_in_schema=False)
-def login() -> FileResponse:
-    return FileResponse(BASE / "index.html")
+from backend.main import app as app

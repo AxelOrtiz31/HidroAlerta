@@ -21,6 +21,26 @@ Cada módulo contiene `spec.md` (qué entrega), `plan.md` (secuencia técnica), 
 
 ## Entorno y arranque previsto
 
+### Probar el registro web en local
+
+Desde la raíz del repositorio, donde están `README.md`, `.env` y `backend/`, ejecuta:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Si el entorno virtual ya tiene las dependencias, basta el último comando. Abre `http://127.0.0.1:8000/`, selecciona **Crear cuenta** y registra una cuenta de prueba. Para la demo, **Confirm email** está desactivado temporalmente en Supabase. El alta abre una sesión de inmediato. Para comprobar el inicio de sesión, cierra sesión y vuelve a entrar con el mismo correo y contraseña.
+
+Cuando se reactive **Confirm email**, agrega `http://127.0.0.1:8000/` a **Authentication → URL Configuration → Redirect URLs** y usa un buzón al que tengas acceso. Con el servicio integrado de Supabase, el buzón debe pertenecer al equipo del proyecto. [Enviar correos con Supabase Auth](https://supabase.com/docs/guides/auth/auth-smtp)
+
+Para detener FastAPI, usa `Ctrl+C` en la terminal. Consulta el [SDD y la evidencia de prueba](documents/docs/SDD.md#registro-web-rf-01).
+
+El servidor usa `SUPABASE_URL` y una clave publicable en `SUPABASE_PUBLISHABLE_KEY` para Auth, y `DATABASE_URL` para las consultas PostgreSQL del tablero.
+
+### Integración de la demo
+
 Base propuesta para verificar en la primera integración: Python 3.12, FastAPI 0.115.12, Uvicorn 0.34.2, psycopg 3, scikit-learn 1.6.1, pandas 2.2.3, NumPy 1.26.4 y Chart.js 4.4.8. La web usará HTML, CSS, JavaScript y supabase-js 2 para recibir eventos de Realtime. El ESP32 usará Arduino en Wokwi.
 
 1. Datos 1 prepara las tablas y políticas del [contrato](docs/contrato-datos.md), habilita Realtime y precarga la fuente y el dispositivo. FastAPI recibe `DATABASE_URL` (conexión PostgreSQL con TLS) y `DEVICE_TOKEN` desde su entorno privado. El navegador usa `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` para la suscripción de solo lectura.

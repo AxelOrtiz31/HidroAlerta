@@ -8,14 +8,17 @@ export class ErrorConsulta extends Error {
   }
 }
 
-async function obtener(ruta) {
+async function obtener(ruta, accessToken) {
   const { apiBase, tiempoMaximoConsultaMs } = config();
   const control = new AbortController();
   const temporizador = setTimeout(() => control.abort(), tiempoMaximoConsultaMs);
   let respuesta;
   try {
     respuesta = await fetch(`${apiBase}${ruta}`, {
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
       cache: "no-store",
       signal: control.signal,
     });
@@ -25,17 +28,38 @@ async function obtener(ruta) {
   } finally {
     clearTimeout(temporizador);
   }
+  if (respuesta.status === 401) {
+    throw new ErrorConsulta("La sesión venció. Inicia sesión de nuevo.", ruta);
+  }
   if (!respuesta.ok) throw new ErrorConsulta(`HTTP ${respuesta.status} en ${ruta}`, ruta);
   const fecha = Date.parse(respuesta.headers.get("Date") || "");
   return { datos: await respuesta.json(), fechaServidorMs: Number.isFinite(fecha) ? fecha : null };
 }
 
 export async function consultarTablero(dispositivoId, minutos) {
+  const cliente = window.HidroAuth?.cliente;
+  if (!cliente) {
+    throw new ErrorConsulta("El servicio de autenticación no está configurado.", "/sesion");
+  }
+
+  let sesion;
+  try {
+    const { data, error } = await cliente.auth.getSession();
+    if (error) throw error;
+    sesion = data?.session;
+  } catch {
+    throw new ErrorConsulta("No se pudo verificar la sesión.", "/sesion");
+  }
+
+  if (!sesion?.access_token) {
+    throw new ErrorConsulta("Inicia sesión para consultar los datos.", "/sesion");
+  }
+
   const base = `/estaciones/${encodeURIComponent(dispositivoId)}`;
   const [ficha, lecturas, alertas] = await Promise.all([
-    obtener(base),
-    obtener(`${base}/lecturas?minutos=${minutos}`),
-    obtener(`${base}/alertas?minutos=${minutos}`),
+    obtener(base, sesion.access_token),
+    obtener(`${base}/lecturas?minutos=${minutos}`, sesion.access_token),
+    obtener(`${base}/alertas?minutos=${minutos}`, sesion.access_token),
   ]);
   return {
     ficha: ficha.datos,
